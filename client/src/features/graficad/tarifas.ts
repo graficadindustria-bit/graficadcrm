@@ -21,6 +21,8 @@ export interface Material {
   entera: number | null;
   /** Lámina 122 × 122. null = se calcula con `tarifas.factorMedia` sobre la entera. */
   media: number | null;
+  /** Lámina 122 × 60. Sin precio (vacío) = la mitad de la media. */
+  cuarta?: number | null;
   corte: ModoCorte;
   /** Solo para corte 'metro': Bs por metro lineal. */
   precioMetro?: number;
@@ -222,7 +224,7 @@ export const nombreMaterial = (m: Material) => `${m.nombre} ${m.color.toLowerCas
 export function precioLamina(m: Material, lamina: Lamina, t: Tarifas): number {
   if (lamina === 'ninguna' || m.entera === null) return 0;
   const media = m.media ?? m.entera * t.factorMedia;
-  return lamina === 'entera' ? m.entera : lamina === 'media' ? media : media / 2;
+  return lamina === 'entera' ? m.entera : lamina === 'media' ? media : (m.cuarta ?? media / 2);
 }
 
 export interface CalculoItem {

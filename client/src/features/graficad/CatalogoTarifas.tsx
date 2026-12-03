@@ -136,7 +136,7 @@ export default function CatalogoTarifas() {
           <table className="w-full text-[13px]" style={{ minWidth: 900 }}>
             <thead>
               <tr className="text-left" style={{ color: TEXTO_TERCIARIO }}>
-                {['Material', 'Color / tipo', 'mm', 'Lámina entera', 'Media', 'Cómo se cobra el corte', 'mm/s o Bs/m', ''].map((h) => (
+                {['Material', 'Color / tipo', 'mm', 'Lámina entera', 'Media', 'Cuarta', 'Cómo se cobra el corte', 'mm/s o Bs/m', ''].map((h) => (
                   <th key={h} className="eyebrow px-2 py-2 font-semibold" style={{ fontSize: 10.5 }}>{h}</th>
                 ))}
               </tr>
@@ -149,6 +149,7 @@ export default function CatalogoTarifas() {
                   <td className="px-2 py-1.5" style={{ width: 70 }}><input aria-label="Espesor en mm" type="number" min={0} step={0.5} value={m.espesor} onChange={(e) => cambiarMaterial(m.id, { espesor: num(e.target.value) ?? 0 })} className={celda} style={celdaStyle} /></td>
                   <td className="px-2 py-1.5" style={{ width: 110 }}><input aria-label="Precio lámina entera" type="number" min={0} step={1} value={m.entera ?? ''} placeholder="sin precio" onChange={(e) => cambiarMaterial(m.id, { entera: num(e.target.value) })} className={celda} style={celdaStyle} /></td>
                   <td className="px-2 py-1.5" style={{ width: 110 }}><input aria-label="Precio media lámina" type="number" min={0} step={1} value={m.media ?? ''} placeholder={m.entera ? `≈ ${Math.round(m.entera * borrador.factorMedia)}` : ''} onChange={(e) => cambiarMaterial(m.id, { media: num(e.target.value) })} className={celda} style={celdaStyle} /></td>
+                  <td className="px-2 py-1.5" style={{ width: 110 }}><input aria-label="Precio cuarta de lámina" type="number" min={0} step={1} value={m.cuarta ?? ''} placeholder={m.entera ? `≈ ${Math.round((m.media ?? m.entera * borrador.factorMedia) / 2)}` : ''} onChange={(e) => cambiarMaterial(m.id, { cuarta: num(e.target.value) })} className={celda} style={celdaStyle} /></td>
                   <td className="px-2 py-1.5" style={{ width: 170 }}>
                     <select aria-label="Cómo se cobra el corte" value={m.corte} onChange={(e) => cambiarMaterial(m.id, { corte: e.target.value as ModoCorte })} className={celda} style={celdaStyle}>
                       {(Object.keys(MODO) as ModoCorte[]).map((k) => <option key={k} value={k}>{MODO[k]}</option>)}
