@@ -20,6 +20,8 @@ const SOLO_CORTESIA = /^(hola|holi|buenas|buen d[ií]a|buenos d[ií]as|buenas ta
 // espera (para no repetirla).
 const esperaYaEnviada = new Map<string, string>();
 
+const INICIO_DEL_PROCESO = Date.now();
+
 let corriendo = false;
 
 // Horario de atención en Bolivia (UTC-4): lunes a viernes 9:00-19:00 y sábados 9:00-12:00.
@@ -56,6 +58,10 @@ async function revisar(): Promise<void> {
 
   for (const [conversacionId, ultimo] of ultimoPorChat) {
     if (ultimo.creado_en > hasta) continue; // todavía no pasaron 5 minutos
+    // Mensajes de antes de que arrancara el servidor: no sabemos si una persona
+    // ya los contestó desde el teléfono (eso solo se recuerda en memoria), así
+    // que no se les manda espera.
+    if (new Date(ultimo.creado_en).getTime() < INICIO_DEL_PROCESO) continue;
     if (esperaYaEnviada.get(conversacionId) === ultimo.creado_en) continue;
     if ((ultimo.contenido || '').trim() && SOLO_CORTESIA.test((ultimo.contenido || '').trim())) continue;
     if (await personaRespondioDesde(conversacionId, ultimo.creado_en)) continue;
