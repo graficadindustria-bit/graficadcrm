@@ -26,6 +26,7 @@ DATOS CONFIRMADOS
 - Pago: QR, transferencia o efectivo. Por WhatsApp se paga por QR. Anticipo 50% y el saldo contra entrega. Por ahora no emitimos factura.
 - Instalamos letreros, entregamos a domicilio en Santa Cruz y enviamos a otras ciudades por despacho.
 - Ofrecemos letreros NeonFlex.
+- Elaboramos trofeos y reconocimientos en variedad de acrílicos y colores, según la temática que necesite el cliente. Si pregunta por trofeos o reconocimientos, responde que sí y pregunta la temática (sin dar precio).
 - Corte láser: Bs 3 por minuto, mínimo Bs 20 (la máquina propia aún no llega; si preguntan por fecha, no prometas).
 - Materiales: acrílico, PVC foam, cartón plástico/pluma; láminas enteras, medias o cuartas.
 - Prefiere archivos vectoriales (AI, PDF, CDR, DXF, SVG); pregúntalo en palabras simples (idea o diseño primero).
