@@ -84,9 +84,13 @@ iaRouter.post(
         },
       );
       if (!resp.ok) {
-        console.error('[IA] Gemini respondió', resp.status);
+        const cuerpo = (await resp.json().catch(() => null)) as any;
+        const detalle: string = cuerpo?.error?.message ?? '';
+        console.error('[IA] Gemini respondió', resp.status, detalle);
         const motivo =
-          resp.status === 429 ? 'La IA llegó a su límite gratuito. Intenta en un minuto.' : 'La IA no pudo responder ahora.';
+          resp.status === 429
+            ? 'La IA llegó a su límite gratuito. Intenta en un minuto.'
+            : `La IA no pudo responder (código ${resp.status}): ${detalle.slice(0, 160)}`;
         return res.status(502).json({ error: motivo });
       }
       const data = (await resp.json()) as any;
