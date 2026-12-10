@@ -5,7 +5,7 @@ import { requiereRol } from '../middleware/autenticacion.js';
 
 export const iaRouter = Router();
 
-const MODELO = 'gemini-2.5-flash';
+const MODELO = 'gemini-3.5-flash-lite';
 
 // Resumen del "cerebro" de GRAFICAD (ver IA_cerebro_GRAFICAD_v1.md).
 // Lo que no está confirmado NO se afirma: la IA solo redacta borradores.
