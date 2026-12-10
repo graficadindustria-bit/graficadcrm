@@ -76,7 +76,7 @@ export async function pedirRespuestaIA(conversacionId: string, automatico = fals
             parts: [{ text: `Conversación (lo último es lo más reciente):\n${historial}\n\nRedacta la respuesta.` }],
           },
         ],
-        generationConfig: { temperature: 0.4, maxOutputTokens: 400 },
+        generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
       }),
       signal: AbortSignal.timeout(20000),
     });
@@ -97,7 +97,10 @@ export async function pedirRespuestaIA(conversacionId: string, automatico = fals
       .map((p: any) => p?.text ?? '')
       .join('')
       .trim();
-    if (!texto) return { status: 502, error: 'La IA no devolvió texto.' };
+    if (!texto) {
+      console.error('[IA] Respuesta vacía de Gemini:', data?.candidates?.[0]?.finishReason, data?.promptFeedback?.blockReason);
+      return { status: 502, error: 'La IA no devolvió texto.' };
+    }
     return { status: 200, texto };
   } catch (err) {
     console.error('[IA] Error:', (err as Error).message);

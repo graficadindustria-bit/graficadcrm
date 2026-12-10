@@ -31,8 +31,14 @@ export async function iaResponderSola(
   ultimaRespuesta.set(conversacionId, ahora);
 
   const r = await pedirRespuestaIA(conversacionId, true);
-  if (!r.texto) return;
-  if (/\[REVISAR\]/i.test(r.texto)) return;
+  if (!r.texto) {
+    console.log(`[IA] Sin respuesta automática para ${numero}: ${r.error}`);
+    return;
+  }
+  if (/\[REVISAR\]/i.test(r.texto)) {
+    console.log(`[IA] Se calló (REVISAR) para ${numero}: "${textoCliente.slice(0, 60)}"`);
+    return;
+  }
 
   // Si mientras la IA pensaba una persona contestó, no se pisa.
   if (await personaRespondioDesde(conversacionId)) return;
