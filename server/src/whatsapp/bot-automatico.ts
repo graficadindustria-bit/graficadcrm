@@ -5,7 +5,7 @@ import { obtenerEmpresaIdDeLinea } from './empresa.js';
 import { continuarFlujo, iniciarFlujo } from './flujo.js';
 import { aplicarVariables, palabraQueCoincide } from './coincidencia.js';
 import { personaRespondioDesde } from './atencion-humana.js';
-import { iaResponderSola } from './ia-automatica.js';
+import { iaResponderSola, iaTomaElChat } from './ia-automatica.js';
 import { marcarEnviadoPorCRM } from './mensajes-enviados-por-crm.js';
 
 const espera = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,6 +35,12 @@ export async function intentarResponderAutomaticamente(
 
   // Si el cliente está contestando una pregunta de un flujo, sigue ese flujo.
   if (await continuarFlujo(sock, lineaId, empresaId, conversacionId, telefono, textoCliente)) return;
+
+  // Chat en curso con un número de prueba: la IA responde en vez de las reglas fijas.
+  if (await iaTomaElChat(conversacionId, telefono)) {
+    await iaResponderSola(sock, conversacionId, telefono, textoCliente);
+    return;
+  }
 
   const { data: reglas, error } = await supabase
     .from('respuestas_automaticas')

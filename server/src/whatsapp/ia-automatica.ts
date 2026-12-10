@@ -14,6 +14,23 @@ const ultimaRespuesta = new Map<string, number>();
 
 const soloDigitos = (t: string) => t.split('@')[0].replace(/\D/g, '');
 
+// En un chat ya en curso (alguien de GRAFICAD o el bot respondió hace menos de
+// 30 min) la IA tiene prioridad sobre las reglas fijas, porque lee la conversación
+// y no repite lo que el cliente ya dijo. Solo aplica a los números de prueba.
+const CHAT_EN_CURSO_MS = 30 * 60 * 1000;
+export async function iaTomaElChat(conversacionId: string, telefono: string): Promise<boolean> {
+  if (!env.iaAutoTelefonos.includes(soloDigitos(telefono))) return false;
+  const desde = new Date(Date.now() - CHAT_EN_CURSO_MS).toISOString();
+  const { data } = await supabase
+    .from('mensajes')
+    .select('id')
+    .eq('conversacion_id', conversacionId)
+    .eq('remitente', 'agente')
+    .gt('creado_en', desde)
+    .limit(1);
+  return !!data && data.length > 0;
+}
+
 // La IA responde sola ÚNICAMENTE a los números de prueba de IA_AUTO_TELEFONOS.
 // Sin esa lista, esta función no hace nada.
 export async function iaResponderSola(
