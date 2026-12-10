@@ -18,6 +18,12 @@ export const env = {
   port: Number(process.env.PORT) || 3001,
   // Opcional: sin clave, el botón "Sugerir con IA" avisa que no está configurado.
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+  // Números (solo dígitos, con 591) a los que la IA SÍ responde sola, para probar.
+  // Vacío = la IA nunca responde sola.
+  iaAutoTelefonos: (process.env.IA_AUTO_TELEFONOS || '')
+    .split(',')
+    .map((n) => n.replace(/\D/g, ''))
+    .filter(Boolean),
   // Carpeta donde se guardan las sesiones de WhatsApp. En el servidor apunta
   // fuera del código, para que publicar una versión nueva no obligue a
   // escanear el QR otra vez.

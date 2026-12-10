@@ -1,0 +1,55 @@
+import type { WASocket } from '@whiskeysockets/baileys';
+import { env } from '../config/env.js';
+import { supabase } from '../supabase/client.js';
+import { personaRespondioDesde } from './atencion-humana.js';
+import { marcarEnviadoPorCRM } from './mensajes-enviados-por-crm.js';
+import { pedirRespuestaIA } from './ia-respuesta.js';
+
+// Temas delicados: la IA NO responde sola; queda para una persona.
+const TEMAS_DELICADOS =
+  /reclam|queja|molest|estaf|devol|reembols|garant[ií]a|descuent|rebaj|factur|urgent|hablar con|una persona|humano|asesor|encargad|dueñ|gerente/i;
+
+const COOLDOWN_MS = 20_000;
+const ultimaRespuesta = new Map<string, number>();
+
+const soloDigitos = (t: string) => t.split('@')[0].replace(/\D/g, '');
+
+// La IA responde sola ÚNICAMENTE a los números de prueba de IA_AUTO_TELEFONOS.
+// Sin esa lista, esta función no hace nada.
+export async function iaResponderSola(
+  sock: WASocket,
+  conversacionId: string,
+  telefono: string,
+  textoCliente: string,
+): Promise<void> {
+  const numero = soloDigitos(telefono);
+  if (!env.iaAutoTelefonos.includes(numero)) return;
+  if (TEMAS_DELICADOS.test(textoCliente)) return;
+
+  const ahora = Date.now();
+  if (ahora - (ultimaRespuesta.get(conversacionId) ?? 0) < COOLDOWN_MS) return;
+  ultimaRespuesta.set(conversacionId, ahora);
+
+  const r = await pedirRespuestaIA(conversacionId, true);
+  if (!r.texto) return;
+  if (/\[REVISAR\]/i.test(r.texto)) return;
+
+  // Si mientras la IA pensaba una persona contestó, no se pisa.
+  if (await personaRespondioDesde(conversacionId)) return;
+
+  const jid = telefono.includes('@') ? telefono : `${telefono}@s.whatsapp.net`;
+  try {
+    const resultado = await sock.sendMessage(jid, { text: r.texto });
+    if (resultado?.key?.id) marcarEnviadoPorCRM(resultado.key.id);
+    await supabase.from('mensajes').insert({
+      conversacion_id: conversacionId,
+      remitente: 'agente',
+      agente_id: null,
+      tipo: 'texto',
+      contenido: r.texto,
+      whatsapp_id: resultado?.key?.id || null,
+    });
+  } catch (err) {
+    console.error('[IA] No se pudo enviar la respuesta automática:', (err as Error).message);
+  }
+}

@@ -5,6 +5,7 @@ import { obtenerEmpresaIdDeLinea } from './empresa.js';
 import { continuarFlujo, iniciarFlujo } from './flujo.js';
 import { aplicarVariables, palabraQueCoincide } from './coincidencia.js';
 import { personaRespondioDesde } from './atencion-humana.js';
+import { iaResponderSola } from './ia-automatica.js';
 import { marcarEnviadoPorCRM } from './mensajes-enviados-por-crm.js';
 
 const espera = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -44,7 +45,11 @@ export async function intentarResponderAutomaticamente(
   if (error || !reglas || reglas.length === 0) return;
 
   const regla = await elegirRegla(reglas, conversacionId, textoCliente);
-  if (!regla) return;
+  if (!regla) {
+    // Ninguna respuesta guardada coincide: la IA responde sola (solo a números de prueba).
+    await iaResponderSola(sock, conversacionId, telefono, textoCliente);
+    return;
+  }
   if (regla.tipo !== 'flujo' && regla.pasos.length === 0) return;
   if (regla.tipo === 'flujo' && !regla.flujo) return;
 
