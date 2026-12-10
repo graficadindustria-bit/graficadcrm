@@ -6,6 +6,7 @@ import { obtenerEmpresaIdDeLinea } from './empresa.js';
 import { buscarContactoPorLid, registrarLidDeContacto } from './contactos.js';
 import { intentarResponderAutomaticamente } from './bot-automatico.js';
 import { guardarOrigenDeAnuncio } from './origen-anuncio.js';
+import { registrarMensajeHumanoDesdeTelefono } from './atencion-humana.js';
 
 interface ResultadoDeteccion {
   tipo: TipoMensaje;
@@ -273,6 +274,9 @@ export async function procesarMensajeSaliente(msg: WAMessage, lineaId: string): 
     media_url: mediaUrl,
     whatsapp_id: msg.key.id || null,
   });
+
+  // Una persona escribió desde el teléfono: el bot se calla en este chat un rato.
+  registrarMensajeHumanoDesdeTelefono(conversacion.id);
 
   if (errorMensaje) {
     console.error('Error guardando mensaje saliente (desde el teléfono):', errorMensaje.message);

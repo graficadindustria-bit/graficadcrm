@@ -4,6 +4,8 @@ import type { PasoRespuestaAutomatica, RespuestaAutomaticaRow } from '../types/d
 import { obtenerEmpresaIdDeLinea } from './empresa.js';
 import { continuarFlujo, iniciarFlujo } from './flujo.js';
 import { aplicarVariables, palabraQueCoincide } from './coincidencia.js';
+import { personaRespondioDesde } from './atencion-humana.js';
+import { marcarEnviadoPorCRM } from './mensajes-enviados-por-crm.js';
 
 const espera = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -25,6 +27,10 @@ export async function intentarResponderAutomaticamente(
   textoCliente: string,
 ): Promise<void> {
   if (!textoCliente.trim()) return;
+
+  // Si una persona ya está atendiendo este chat (escribió hace poco), el bot se
+  // queda callado: así no repite preguntas que el cliente ya contestó.
+  if (await personaRespondioDesde(conversacionId)) return;
 
   // Si el cliente está contestando una pregunta de un flujo, sigue ese flujo.
   if (await continuarFlujo(sock, lineaId, empresaId, conversacionId, telefono, textoCliente)) return;
@@ -199,6 +205,9 @@ export async function enviarPaso(
   }
 
   const resultado = await sock.sendMessage(jid, contenidoWA);
+  // Marca el mensaje del bot para que su eco (fromMe) no se tome como una
+  // persona que escribió desde el teléfono.
+  if (resultado?.key?.id) marcarEnviadoPorCRM(resultado.key.id);
 
   await supabase.from('mensajes').insert({
     conversacion_id: conversacionId,
