@@ -9,6 +9,7 @@ import cors from 'cors';
 import { env } from './config/env.js';
 import { supabase } from './supabase/client.js';
 import { botRouter } from './routes/bot.js';
+import { iaRouter } from './routes/ia.js';
 import { empresasRouter } from './routes/empresas.js';
 import { enviarRouter } from './routes/enviar.js';
 import { etiquetasRouter } from './routes/etiquetas.js';
@@ -38,6 +39,7 @@ app.use(lineasRouter);
 app.use(usuariosRouter);
 app.use(empresasRouter);
 app.use(botRouter);
+app.use(iaRouter);
 
 // Para saber si el CRM arrancó bien: el despliegue la consulta después de
 // publicar una versión nueva y, si no responde, vuelve a la anterior.

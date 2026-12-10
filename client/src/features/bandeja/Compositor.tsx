@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, CalendarClock, Plus, Image as ImageIcon, FileText, File, Mic, Send, Smile, StickyNote, X } from 'lucide-react';
+import { Bot, CalendarClock, Plus, Image as ImageIcon, FileText, File, Mic, Send, Smile, Sparkles, StickyNote, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
+import { llamarBackend } from '../../lib/backend';
 import { BLUE, BORDE, TEAL, TEXTO_SECUNDARIO } from '../../lib/tema';
 import ProgramarMensaje from './ProgramarMensaje';
 import { useContacto } from './hooks/useContacto';
@@ -96,6 +97,7 @@ export default function Compositor({ mensajes, seleccionada, usuario, respuestas
   const [mostrarBots, setMostrarBots] = useState(false);
   const [mostrarProgramar, setMostrarProgramar] = useState(false);
   const [disparandoBotId, setDisparandoBotId] = useState<string | null>(null);
+  const [sugiriendoIA, setSugiriendoIA] = useState(false);
   const [grabando, setGrabando] = useState(false);
   const [segundosGrabando, setSegundosGrabando] = useState(0);
 
@@ -154,6 +156,24 @@ export default function Compositor({ mensajes, seleccionada, usuario, respuestas
       setErrorEnvio(err instanceof Error ? err.message : 'No se pudo mandar ese bot.');
     } finally {
       setDisparandoBotId(null);
+    }
+  };
+
+  // La IA solo escribe un borrador en la caja: NO envía nada. La persona lo
+  // revisa, lo edita y recién ahí lo manda.
+  const sugerirConIA = async () => {
+    if (sugiriendoIA) return;
+    setSugiriendoIA(true);
+    setErrorEnvio('');
+    try {
+      const { ok, data, error } = await llamarBackend('/ia/sugerir', { conversacion_id: seleccionada.id });
+      if (!ok || !data?.texto) throw new Error(error || 'No se pudo generar la sugerencia.');
+      setBorrador(data.texto);
+      setTimeout(() => textareaRef.current?.focus(), 0);
+    } catch (err) {
+      setErrorEnvio(err instanceof Error ? err.message : 'No se pudo generar la sugerencia.');
+    } finally {
+      setSugiriendoIA(false);
     }
   };
 
@@ -601,6 +621,11 @@ export default function Compositor({ mensajes, seleccionada, usuario, respuestas
               className="flex-1 outline-none min-w-0 px-1 py-1 text-[13.5px] bg-transparent resize-none leading-relaxed"
               style={{ color: 'var(--fg)', maxHeight: 120 }}
             />
+            {!esNota && (
+              <button onClick={sugerirConIA} disabled={sugiriendoIA} aria-label="Sugerir respuesta con IA" title="La IA escribe un borrador; tú lo revisas antes de enviar" className="text-[12.5px] rounded-[7px] px-2 py-px shrink-0 whitespace-nowrap inline-flex items-center gap-1" style={{ color: 'var(--fg-3)', border: '1px solid var(--line)', opacity: sugiriendoIA ? 0.6 : 1 }}>
+                <Sparkles size={12} />{sugiriendoIA ? 'Pensando…' : 'Sugerir IA'}
+              </button>
+            )}
             {!esNota && (
               <button onClick={() => { setMostrarRespuestas((v) => !v); setMostrarMenu(false); setMostrarBots(false); }} aria-label="Respuestas rápidas" aria-expanded={mostrarRespuestas} className="text-[12.5px] rounded-[7px] px-2 py-px shrink-0 whitespace-nowrap" style={{ color: 'var(--fg-3)', border: '1px solid var(--line)', backgroundColor: mostrarRespuestas ? 'var(--accent-soft)' : 'transparent' }}>/ respuestas</button>
             )}

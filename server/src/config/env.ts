@@ -16,6 +16,8 @@ export const env = {
   supabaseUrl: process.env.SUPABASE_URL as string,
   supabaseServiceKey: process.env.SUPABASE_SERVICE_KEY as string,
   port: Number(process.env.PORT) || 3001,
+  // Opcional: sin clave, el botón "Sugerir con IA" avisa que no está configurado.
+  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
   // Carpeta donde se guardan las sesiones de WhatsApp. En el servidor apunta
   // fuera del código, para que publicar una versión nueva no obligue a
   // escanear el QR otra vez.
