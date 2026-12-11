@@ -39,7 +39,7 @@ export async function intentarResponderAutomaticamente(
 
   // Chat en curso con un número de prueba: la IA responde en vez de las reglas fijas.
   if (await iaTomaElChat(conversacionId, telefono)) {
-    await iaResponderSola(sock, conversacionId, telefono, textoCliente);
+    await iaResponderSola(sock, empresaId, conversacionId, telefono, textoCliente);
     return;
   }
 
@@ -54,7 +54,7 @@ export async function intentarResponderAutomaticamente(
   const regla = await elegirRegla(reglas, conversacionId, textoCliente);
   if (!regla) {
     // Ninguna respuesta guardada coincide: la IA responde sola (solo a números de prueba).
-    await iaResponderSola(sock, conversacionId, telefono, textoCliente);
+    await iaResponderSola(sock, empresaId, conversacionId, telefono, textoCliente);
     return;
   }
   if (regla.tipo !== 'flujo' && regla.pasos.length === 0) return;

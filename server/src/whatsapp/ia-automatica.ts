@@ -37,27 +37,54 @@ export async function iaTomaElChat(conversacionId: string, telefono: string): Pr
 
 // La IA responde sola ÚNICAMENTE a los números de prueba de IA_AUTO_TELEFONOS.
 // Sin esa lista, esta función no hace nada.
+// Deja una nota interna (solo la ve el equipo) con el motivo por el que la IA
+// no respondió. Solo se usa en números de prueba.
+async function anotarMotivo(empresaId: string, telefono: string, motivo: string): Promise<void> {
+  try {
+    const { data } = await supabase
+      .from('contactos')
+      .select('id')
+      .eq('empresa_id', empresaId)
+      .eq('telefono', soloDigitos(telefono))
+      .limit(1);
+    const contactoId = data?.[0]?.id;
+    if (!contactoId) return;
+    await (supabase.from('notas') as any).insert({ contacto_id: contactoId, texto: `🤖 IA: ${motivo}` });
+  } catch {
+    /* la nota es solo para diagnóstico */
+  }
+}
+
 export async function iaResponderSola(
   sock: WASocket,
+  empresaId: string,
   conversacionId: string,
   telefono: string,
   textoCliente: string,
 ): Promise<void> {
   const numero = soloDigitos(telefono);
   if (!env.iaAutoTelefonos.includes(numero)) return;
-  if (TEMAS_DELICADOS.test(textoCliente)) return;
+  if (TEMAS_DELICADOS.test(textoCliente)) {
+    await anotarMotivo(empresaId, telefono, `no respondió (tema delicado) a: "${textoCliente.slice(0, 60)}"`);
+    return;
+  }
 
   const ahora = Date.now();
-  if (ahora - (ultimaRespuesta.get(conversacionId) ?? 0) < COOLDOWN_MS) return;
+  if (ahora - (ultimaRespuesta.get(conversacionId) ?? 0) < COOLDOWN_MS) {
+    await anotarMotivo(empresaId, telefono, `no respondió (llegó muy seguido) a: "${textoCliente.slice(0, 60)}"`);
+    return;
+  }
   ultimaRespuesta.set(conversacionId, ahora);
 
   const r = await pedirRespuestaIA(conversacionId, true);
   if (!r.texto) {
     console.log(`[IA] Sin respuesta automática para ${numero}: ${r.error}`);
+    await anotarMotivo(empresaId, telefono, `Gemini no respondió (${r.error ?? 'sin texto'}) a: "${textoCliente.slice(0, 60)}"`);
     return;
   }
   if (/\[REVISAR\]/i.test(r.texto)) {
     console.log(`[IA] Se calló (REVISAR) para ${numero}: "${textoCliente.slice(0, 60)}"`);
+    await anotarMotivo(empresaId, telefono, `se calló por prudencia (no está segura) ante: "${textoCliente.slice(0, 60)}"`);
     return;
   }
 
