@@ -61,18 +61,18 @@ export async function iaResponderSola(
   conversacionId: string,
   telefono: string,
   textoCliente: string,
-): Promise<void> {
+): Promise<'ok' | 'fallo'> {
   const numero = soloDigitos(telefono);
-  if (!env.iaAutoTelefonos.includes(numero)) return;
+  if (!env.iaAutoTelefonos.includes(numero)) return 'ok';
   if (TEMAS_DELICADOS.test(textoCliente)) {
     await anotarMotivo(empresaId, telefono, `no respondió (tema delicado) a: "${textoCliente.slice(0, 60)}"`);
-    return;
+    return 'ok';
   }
 
   const ahora = Date.now();
   if (ahora - (ultimaRespuesta.get(conversacionId) ?? 0) < COOLDOWN_MS) {
     await anotarMotivo(empresaId, telefono, `no respondió (llegó muy seguido) a: "${textoCliente.slice(0, 60)}"`);
-    return;
+    return 'ok';
   }
   ultimaRespuesta.set(conversacionId, ahora);
 
@@ -80,17 +80,17 @@ export async function iaResponderSola(
   if (!r.texto) {
     console.log(`[IA] Sin respuesta automática para ${numero}: ${r.error}`);
     await anotarMotivo(empresaId, telefono, `Gemini no respondió (${r.error ?? 'sin texto'}) a: "${textoCliente.slice(0, 60)}"`);
-    return;
+    return 'fallo'; // sin crédito o error: el bot usa las respuestas guardadas
   }
   if (/\[REVISAR\]/i.test(r.texto)) {
     console.log(`[IA] Se calló (REVISAR) para ${numero}: "${textoCliente.slice(0, 60)}"`);
     await anotarMotivo(empresaId, telefono, `se calló por prudencia (no está segura) ante: "${textoCliente.slice(0, 60)}"`);
-    return;
+    return 'ok';
   }
 
   // Si mientras la IA pensaba una persona contestó, no se pisa.
   // (En números de prueba no se aplica esta pausa, para poder probar seguido.)
-  if (!esNumeroDePrueba(telefono) && (await personaRespondioDesde(conversacionId))) return;
+  if (!esNumeroDePrueba(telefono) && (await personaRespondioDesde(conversacionId))) return 'ok';
 
   const jid = telefono.includes('@') ? telefono : `${telefono}@s.whatsapp.net`;
   try {
@@ -107,4 +107,5 @@ export async function iaResponderSola(
   } catch (err) {
     console.error('[IA] No se pudo enviar la respuesta automática:', (err as Error).message);
   }
+  return 'ok';
 }

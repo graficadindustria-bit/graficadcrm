@@ -38,9 +38,11 @@ export async function intentarResponderAutomaticamente(
   if (await continuarFlujo(sock, lineaId, empresaId, conversacionId, telefono, textoCliente)) return;
 
   // Chat en curso con un número de prueba: la IA responde en vez de las reglas fijas.
+  // Si la IA falla (sin crédito, error), se siguen usando las respuestas guardadas.
+  let iaYaIntento = false;
   if (await iaTomaElChat(conversacionId, telefono)) {
-    await iaResponderSola(sock, empresaId, conversacionId, telefono, textoCliente);
-    return;
+    iaYaIntento = true;
+    if ((await iaResponderSola(sock, empresaId, conversacionId, telefono, textoCliente)) === 'ok') return;
   }
 
   const { data: reglas, error } = await supabase
@@ -54,7 +56,7 @@ export async function intentarResponderAutomaticamente(
   const regla = await elegirRegla(reglas, conversacionId, textoCliente);
   if (!regla) {
     // Ninguna respuesta guardada coincide: la IA responde sola (solo a números de prueba).
-    await iaResponderSola(sock, empresaId, conversacionId, telefono, textoCliente);
+    if (!iaYaIntento) await iaResponderSola(sock, empresaId, conversacionId, telefono, textoCliente);
     return;
   }
   if (regla.tipo !== 'flujo' && regla.pasos.length === 0) return;
