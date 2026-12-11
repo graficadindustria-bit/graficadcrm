@@ -5,7 +5,7 @@ import { obtenerEmpresaIdDeLinea } from './empresa.js';
 import { continuarFlujo, iniciarFlujo } from './flujo.js';
 import { aplicarVariables, palabraQueCoincide } from './coincidencia.js';
 import { personaRespondioDesde } from './atencion-humana.js';
-import { iaResponderSola, iaTomaElChat } from './ia-automatica.js';
+import { esNumeroDePrueba, iaResponderSola, iaTomaElChat } from './ia-automatica.js';
 import { marcarEnviadoPorCRM } from './mensajes-enviados-por-crm.js';
 
 const espera = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -31,7 +31,8 @@ export async function intentarResponderAutomaticamente(
 
   // Si una persona ya está atendiendo este chat (escribió hace poco), el bot se
   // queda callado: así no repite preguntas que el cliente ya contestó.
-  if (await personaRespondioDesde(conversacionId)) return;
+  // En los números de prueba no hay pausa, para poder probar seguido.
+  if (!esNumeroDePrueba(telefono) && (await personaRespondioDesde(conversacionId))) return;
 
   // Si el cliente está contestando una pregunta de un flujo, sigue ese flujo.
   if (await continuarFlujo(sock, lineaId, empresaId, conversacionId, telefono, textoCliente)) return;

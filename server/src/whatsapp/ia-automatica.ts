@@ -18,8 +18,12 @@ const soloDigitos = (t: string) => t.split('@')[0].replace(/\D/g, '');
 // 30 min) la IA tiene prioridad sobre las reglas fijas, porque lee la conversación
 // y no repite lo que el cliente ya dijo. Solo aplica a los números de prueba.
 const CHAT_EN_CURSO_MS = 30 * 60 * 1000;
+export function esNumeroDePrueba(telefono: string): boolean {
+  return env.iaAutoTelefonos.includes(soloDigitos(telefono));
+}
+
 export async function iaTomaElChat(conversacionId: string, telefono: string): Promise<boolean> {
-  if (!env.iaAutoTelefonos.includes(soloDigitos(telefono))) return false;
+  if (!esNumeroDePrueba(telefono)) return false;
   const desde = new Date(Date.now() - CHAT_EN_CURSO_MS).toISOString();
   const { data } = await supabase
     .from('mensajes')
@@ -58,7 +62,8 @@ export async function iaResponderSola(
   }
 
   // Si mientras la IA pensaba una persona contestó, no se pisa.
-  if (await personaRespondioDesde(conversacionId)) return;
+  // (En números de prueba no se aplica esta pausa, para poder probar seguido.)
+  if (!esNumeroDePrueba(telefono) && (await personaRespondioDesde(conversacionId))) return;
 
   const jid = telefono.includes('@') ? telefono : `${telefono}@s.whatsapp.net`;
   try {
