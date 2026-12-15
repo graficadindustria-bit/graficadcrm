@@ -106,15 +106,20 @@ export async function iniciarConexion(lineaId: string): Promise<WASocket> {
       if (debeReconectar) {
         const intentos = (intentosReconexion.get(lineaId) ?? 0) + 1;
         intentosReconexion.set(lineaId, intentos);
-        if (intentos > MAX_INTENTOS_RECONEXION) {
+        // Una línea ya vinculada (tiene creds.me) NUNCA deja de reintentar: una caída
+        // de red o de WhatsApp de más de ~1.5 min la dejaba "desconectada" para siempre
+        // hasta que alguien pulsara Conectar (pasó el 2026-12-15: el bot no vio a un
+        // cliente). El freno de intentos queda solo para líneas sin vincular (QR).
+        const yaVinculada = !!state.creds.me;
+        if (!yaVinculada && intentos > MAX_INTENTOS_RECONEXION) {
           console.error(`[${lineaId}] ${intentos} intentos de reconexión seguidos sin éxito — dejo de reintentar para no crashear el proceso. Reconectá manualmente desde Conexiones.`);
           intentosReconexion.delete(lineaId);
           cerrarSocket(sock);
           borrarSesion(lineaId);
           await actualizarEstadoLinea(lineaId, 'desconectado');
         } else {
-          const espera = Math.min(ESPERA_BASE_MS * 2 ** (intentos - 1), ESPERA_MAXIMA_MS);
-          console.log(`[${lineaId}] Reintento ${intentos}/${MAX_INTENTOS_RECONEXION} en ${espera}ms...`);
+          const espera = Math.min(ESPERA_BASE_MS * 2 ** Math.min(intentos - 1, 10), ESPERA_MAXIMA_MS);
+          console.log(`[${lineaId}] Reintento ${intentos} en ${espera}ms...`);
           setTimeout(() => {
             // Sin este .catch(), un rechazo acá tira abajo TODO el proceso —
             // y con él, las líneas de WhatsApp de todas las demás empresas.
