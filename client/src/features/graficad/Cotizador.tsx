@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Calculator, Check, Copy, FileDown, FileUp, ImagePlus, MessageSquare, Plus, Send, Trash2, X } from 'lucide-react';
+import { Calculator, Camera, Check, Copy, FileDown, FileUp, ImagePlus, MessageSquare, Plus, Send, Trash2, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../lib/AuthContext';
 import { useEtapasVenta } from '../bandeja/hooks/useEtapasVenta';
@@ -15,6 +15,7 @@ import { nombreArchivoPdf, pdfCotizacion } from './pdfCotizacion';
 import { MEDIDAS_HOJA, acomodarPiezas, recomendarLamina } from './plancha';
 import { EXTENSIONES_CORTE, NOMBRE_UNIDAD, leerArchivoCorte } from './archivoCorte';
 import VistaPlancha from './VistaPlancha';
+import TallerImagen, { type FotoLista } from './TallerImagen';
 
 const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
@@ -101,6 +102,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
   const [enPdf, setEnPdf] = useState(true);
   const [subiendoImagen, setSubiendoImagen] = useState<string | null>(null);
   const [leyendoArchivo, setLeyendoArchivo] = useState<string | null>(null);
+  const [fotoCliente, setFotoCliente] = useState<{ itemId: string; archivo: File } | null>(null);
   const [lineas, setLineas] = useState<{ id: string; nombre: string; numero: string | null; estado: string }[]>([]);
   const [lineaEnvio, setLineaEnvio] = useState('');
 
@@ -168,16 +170,20 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
     return { archivo, cortes, metros: metrosArchivo(archivo), minutosRdworks: null, ...(rec ? { lamina: rec.lamina, laminas: rec.laminas } : {}) };
   };
 
+  const guardarParaTaller = async (archivo: File, empresaId: string): Promise<string | null> => {
+    const ext = archivo.name.split('.').pop()?.toLowerCase() || 'dxf';
+    const ruta = `cotizaciones/${empresaId}/archivos/${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage.from('media').upload(ruta, archivo, { contentType: 'application/octet-stream' });
+    if (error) toast('Se leyó el archivo, pero no se pudo guardar para el taller.', 'error');
+    return error ? null : supabase.storage.from('media').getPublicUrl(ruta).data.publicUrl;
+  };
+
   const cargarArchivo = async (itemId: string, archivo: File) => {
     if (!usuario) return;
     setLeyendoArchivo(itemId);
     try {
       const leido = await leerArchivoCorte(archivo);
-      const ext = archivo.name.split('.').pop()?.toLowerCase() || 'dxf';
-      const ruta = `cotizaciones/${usuario.empresa_id}/archivos/${crypto.randomUUID()}.${ext}`;
-      const { error } = await supabase.storage.from('media').upload(ruta, archivo, { contentType: 'application/octet-stream' });
-      if (error) toast('Se leyó el archivo, pero no se pudo guardar para el taller.', 'error');
-      const info: ArchivoCorte = { ...leido, url: error ? null : supabase.storage.from('media').getPublicUrl(ruta).data.publicUrl };
+      const info: ArchivoCorte = { ...leido, url: await guardarParaTaller(archivo, usuario.empresa_id) };
       const item = datos.items.find((i) => i.id === itemId);
       if (item) cambiarItem(itemId, cambiosArchivo(item, info));
     } catch (e) {
@@ -185,6 +191,22 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
     } finally {
       setLeyendoArchivo(null);
     }
+  };
+
+  // Foto del cliente ya vectorizada: el DXF entra igual que un archivo de corte
+  // y la foto mejorada queda como imagen de referencia.
+  const usarFoto = async (itemId: string, { dxf, referencia, trabajo, grabadoMin }: FotoLista) => {
+    const item = datos.items.find((i) => i.id === itemId);
+    if (!usuario || !item) return;
+    const leido = await leerArchivoCorte(dxf);
+    const info: ArchivoCorte = { ...leido, url: await guardarParaTaller(dxf, usuario.empresa_id) };
+    const soloGrabar = trabajo === 'grabar';
+    const cambios = cambiosArchivo(item, info);
+    cambiarItem(itemId, soloGrabar
+      ? { archivo: info, cortes: [], metros: 0, minutosRdworks: null, grabadoMin, piezas: 1 }
+      : { ...cambios, grabadoMin, piezas: (cambios.cortes || []).reduce((t, p) => t + p.cantidad, 0) });
+    await subirImagen(itemId, referencia);
+    setFotoCliente(null);
   };
 
   const armarPdf = (num: string) => pdfCotizacion({ numero: num, cliente: nombreCliente, datos, tarifas });
@@ -416,6 +438,11 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                   </label>
                   {item.imagen && <button onClick={() => cambiarItem(item.id, { imagen: null })} className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>Quitar</button>}
                 </div>
+                <label className="self-start inline-flex items-center gap-1.5 text-[12.5px] font-semibold cursor-pointer rounded-lg px-2.5 py-1.5" style={{ border: '1px solid var(--line-2)', color: TEXTO_SECUNDARIO }}>
+                  <Camera size={14} />
+                  Subir foto del cliente (la vectoriza y mide)
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setFotoCliente({ itemId: item.id, archivo: f }); e.target.value = ''; }} />
+                </label>
                 <ArchivoDeCorte
                   item={item}
                   leyendo={leyendoArchivo === item.id}
@@ -653,6 +680,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
         )}
       </div>
       </div>
+      {fotoCliente && <TallerImagen archivo={fotoCliente.archivo} onCerrar={() => setFotoCliente(null)} onUsar={(r) => usarFoto(fotoCliente.itemId, r)} />}
     </div>
   );
 }
