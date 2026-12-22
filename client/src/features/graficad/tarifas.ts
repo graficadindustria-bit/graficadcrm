@@ -3,8 +3,9 @@
 //
 // Tarifas por defecto: las del Excel de corte (Bs 3 el minuto de láser,
 // foam y MDF a 1 Bs por mm de espesor por metro, Alucobond Bs 18 el metro,
-// router 5 % menos, factura 16 % más) y los precios de lámina de la lista
-// de la página web (proveedor 15-10-2026 + 25 %). El dueño las cambia desde
+// router 5 % menos, factura 16 % más) y el COSTO de lámina de la tabla de
+// Mundo Insumos del 12-11-2026, sin margen: el mismo que usa el cotizador del
+// celular (graficad-web/cotizador/precios.js). El dueño las cambia desde
 // "Catálogo y tarifas" y quedan guardadas en graficad_tarifas.
 
 export type ModoCorte = 'minuto' | 'espesor' | 'metro';
@@ -168,47 +169,47 @@ export const TARIFAS_POR_DEFECTO: Tarifas = {
   validezDias: 7,
   separacionCorte: 0.5,
   materiales: [
-    mat('Acrílico', 'Transparente', 2, 625, 337.5, 'minuto'),
-    mat('Acrílico', 'Transparente', 3, 837.5, 443.75, 'minuto'),
-    mat('Acrílico', 'Transparente', 4, 1181.25, 616.25, 'minuto'),
-    mat('Acrílico', 'Transparente', 5, 1368.75, 710, 'minuto'),
-    mat('Acrílico', 'Transparente', 10, 3087.5, 1581.25, 'minuto'),
-    mat('Acrílico', 'Blanco translúcido', 2, 662.5, 367.5, 'minuto'),
-    mat('Acrílico', 'Blanco translúcido', 3, 906.25, 493.75, 'minuto'),
-    mat('Acrílico', 'Blanco translúcido', 5, 1337.5, null, 'minuto'),
-    mat('Acrílico', 'Blanco lechoso', 2, 675, null, 'minuto'),
-    mat('Acrílico', 'Negro', 2, 737.5, 393.75, 'minuto'),
-    mat('Acrílico', 'Negro', 3, 906.25, null, 'minuto'),
-    mat('Acrílico', 'Color', 2, 756.25, 393.75, 'minuto'),
-    mat('Acrílico', 'Color', 3, 906.25, null, 'minuto'),
-    mat('PVC foam', 'Blanco estándar', 3, 143.75, null, 'espesor'),
-    mat('PVC foam', 'Blanco estándar', 5, 218.75, null, 'espesor'),
-    mat('PVC foam', 'Blanco densidad media', 2, 162.5, null, 'espesor'),
-    mat('PVC foam', 'Blanco densidad media', 3, 202.5, null, 'espesor'),
-    mat('PVC foam', 'Blanco densidad media', 5, 275, null, 'espesor'),
-    mat('PVC foam', 'Blanco densidad media', 10, 500, null, 'espesor'),
-    mat('PVC foam', 'Blanco densidad media', 15, 686.25, null, 'espesor'),
-    mat('PVC foam', 'Blanco densidad media', 20, 911.25, null, 'espesor'),
-    mat('PVC foam', 'Blanco densidad alta', 2, 213.75, null, 'espesor'),
-    mat('PVC foam', 'Blanco densidad alta', 3, 268.75, null, 'espesor'),
-    mat('PVC foam', 'Blanco densidad alta', 5, 331.25, null, 'espesor'),
-    mat('PVC foam', 'Negro', 3, 262.5, null, 'espesor'),
+    mat('Acrílico', 'Transparente', 2, 465, 251, 'minuto'),
+    mat('Acrílico', 'Transparente', 3, 623, 330, 'minuto'),
+    mat('Acrílico', 'Transparente', 4, 878.9, 458.5, 'minuto'),
+    mat('Acrílico', 'Transparente', 5, 1018, 528, 'minuto'),
+    mat('Acrílico', 'Transparente', 10, 2297, 1176.5, 'minuto'),
+    mat('Acrílico', 'Blanco translúcido', 2, 493, 273, 'minuto'),
+    mat('Acrílico', 'Blanco translúcido', 3, 674, 367, 'minuto'),
+    mat('Acrílico', 'Blanco translúcido', 5, 995, null, 'minuto'),
+    mat('Acrílico', 'Blanco lechoso', 2, 502, null, 'minuto'),
+    mat('Acrílico', 'Negro', 2, 549, 293, 'minuto'),
+    mat('Acrílico', 'Negro', 3, 674, null, 'minuto'),
+    mat('Acrílico', 'Color', 2, 563, 293, 'minuto'),
+    mat('Acrílico', 'Color', 3, 674, null, 'minuto'),
+    mat('PVC foam', 'Blanco estándar', 3, 107, null, 'espesor'),
+    mat('PVC foam', 'Blanco estándar', 5, 163, null, 'espesor'),
+    mat('PVC foam', 'Blanco densidad media', 2, 121, null, 'espesor'),
+    mat('PVC foam', 'Blanco densidad media', 3, 151, null, 'espesor'),
+    mat('PVC foam', 'Blanco densidad media', 5, 205, null, 'espesor'),
+    mat('PVC foam', 'Blanco densidad media', 10, 372, null, 'espesor'),
+    mat('PVC foam', 'Blanco densidad media', 15, 511, null, 'espesor'),
+    mat('PVC foam', 'Blanco densidad media', 20, 678, null, 'espesor'),
+    mat('PVC foam', 'Blanco densidad alta', 2, 159, null, 'espesor'),
+    mat('PVC foam', 'Blanco densidad alta', 3, 200, null, 'espesor'),
+    mat('PVC foam', 'Blanco densidad alta', 5, 246, null, 'espesor'),
+    mat('PVC foam', 'Negro', 3, 195, null, 'espesor'),
     mat('MDF', 'Crudo', 3, null, null, 'espesor'),
     mat('MDF', 'Crudo', 5.5, null, null, 'espesor'),
     mat('MDF', 'Crudo', 9, null, null, 'espesor'),
     mat('MDF', 'Crudo', 12, null, null, 'espesor'),
     mat('MDF', 'Crudo', 15, null, null, 'espesor'),
     mat('MDF', 'Crudo', 18, null, null, 'espesor'),
-    mat('Alucobond', 'Blanco', 3, 562.5, null, 'metro', { precioMetro: 18 }),
-    mat('Alucobond', 'Blanco', 4, 656.25, null, 'metro', { precioMetro: 18 }),
-    mat('Alucobond', 'Negro', 3, 562.5, null, 'metro', { precioMetro: 18 }),
-    mat('Alucobond', 'Negro', 4, 656.25, null, 'metro', { precioMetro: 18 }),
-    mat('Alucobond', 'Plata', 3, 562.5, null, 'metro', { precioMetro: 18 }),
-    mat('Alucobond', 'Plata', 4, 656.25, null, 'metro', { precioMetro: 18 }),
-    mat('Alucobond', 'Rojo', 3, 562.5, null, 'metro', { precioMetro: 18 }),
-    mat('PAI', 'Blanco', 0.5, 143.75, null, 'minuto'),
-    mat('PAI', 'Blanco', 1, 262.5, null, 'minuto'),
-    mat('PAI', 'Blanco', 1.5, 368.75, null, 'minuto'),
+    mat('Alucobond', 'Blanco', 3, 418.5, null, 'metro', { precioMetro: 18 }),
+    mat('Alucobond', 'Blanco', 4, 488, null, 'metro', { precioMetro: 18 }),
+    mat('Alucobond', 'Negro', 3, 418.5, null, 'metro', { precioMetro: 18 }),
+    mat('Alucobond', 'Negro', 4, 488, null, 'metro', { precioMetro: 18 }),
+    mat('Alucobond', 'Plata', 3, 418.5, null, 'metro', { precioMetro: 18 }),
+    mat('Alucobond', 'Plata', 4, 488, null, 'metro', { precioMetro: 18 }),
+    mat('Alucobond', 'Rojo', 3, 418.5, null, 'metro', { precioMetro: 18 }),
+    mat('PAI', 'Blanco', 0.5, 107, null, 'minuto'),
+    mat('PAI', 'Blanco', 1, 195, null, 'minuto'),
+    mat('PAI', 'Blanco', 1.5, 274, null, 'minuto'),
     mat('Metal', 'Plancha negra o galvanizada', 0.5, null, null, 'metro', { precioMetro: 15 }),
     mat('Metal', 'Plancha negra o galvanizada', 1, null, null, 'metro', { precioMetro: 19, supuesto: true }),
     mat('Metal', 'Plancha negra o galvanizada', 1.5, null, null, 'metro', { precioMetro: 23 }),
@@ -216,6 +217,19 @@ export const TARIFAS_POR_DEFECTO: Tarifas = {
     mat('Acero dorado', 'Dorado', 0.7, null, null, 'metro', { precioMetro: 18 }),
   ],
 };
+
+/** Pone el costo de lámina de la tabla a los materiales que están en ella; lo demás queda como estaba. */
+export function conCostosDeTabla(t: Tarifas): Tarifas {
+  const clave = (m: Material) => `${m.nombre}|${m.color}|${m.espesor}`.trim().toLowerCase();
+  const tabla = new Map(TARIFAS_POR_DEFECTO.materiales.filter((m) => m.entera !== null).map((m) => [clave(m), m]));
+  return {
+    ...t,
+    materiales: t.materiales.map((m) => {
+      const c = tabla.get(clave(m));
+      return c ? { ...m, entera: c.entera, media: c.media, cuarta: null } : m;
+    }),
+  };
+}
 
 // ---------- Cálculo ----------
 

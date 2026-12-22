@@ -27,7 +27,7 @@ Sin el paso 1, el cotizador igual calcula y copia, pero no guarda ni envía.
 | Metal negro o galvanizado | metros × Bs 15 a 30 según espesor |
 | Grabado relleno | minutos × Bs 5 |
 
-Se suman la lámina (lista de precios de la web), diseño, armado, instalación y otros. CNC router resta 5 % al corte y con factura se agrega 16 %.
+Se suman la lámina (costo de la tabla de Mundo Insumos, sin margen; en Catálogo y tarifas, el botón «Costos de Mundo Insumos» lo pone sin tocar lo demás), diseño, armado, instalación y otros. CNC router resta 5 % al corte y con factura se agrega 16 %.
 
 ## PDF para el cliente
 
