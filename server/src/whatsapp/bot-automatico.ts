@@ -5,6 +5,7 @@ import { obtenerEmpresaIdDeLinea } from './empresa.js';
 import { continuarFlujo, iniciarFlujo } from './flujo.js';
 import { aplicarVariables, palabraQueCoincide } from './coincidencia.js';
 import { personaRespondioDesde } from './atencion-humana.js';
+import { esLineaSoloRegistro } from './linea-solo-registro.js';
 import { esNumeroDePrueba, iaResponderSola, iaTomaElChat } from './ia-automatica.js';
 import { marcarEnviadoPorCRM } from './mensajes-enviados-por-crm.js';
 
@@ -28,6 +29,7 @@ export async function intentarResponderAutomaticamente(
   textoCliente: string,
 ): Promise<void> {
   if (!textoCliente.trim()) return;
+  if (await esLineaSoloRegistro(lineaId)) return;
 
   // Si una persona ya está atendiendo este chat (escribió hace poco), el bot se
   // queda callado: así no repite preguntas que el cliente ya contestó.

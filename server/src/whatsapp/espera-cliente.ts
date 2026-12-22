@@ -1,5 +1,6 @@
 import { supabase } from '../supabase/client.js';
 import { obtenerSesion } from './sesiones.js';
+import { esLineaSoloRegistro } from './linea-solo-registro.js';
 import { marcarEnviadoPorCRM } from './mensajes-enviados-por-crm.js';
 import { personaRespondioDesde } from './atencion-humana.js';
 
@@ -75,6 +76,7 @@ async function revisar(): Promise<void> {
 
     const sesion = obtenerSesion(conversacion.linea_id);
     if (!sesion || sesion.estado !== 'activo') continue;
+    if (await esLineaSoloRegistro(conversacion.linea_id)) continue;
 
     // Se marca antes de enviar: si algo falla no se reintenta en bucle.
     esperaYaEnviada.set(conversacionId, ultimo.creado_en);

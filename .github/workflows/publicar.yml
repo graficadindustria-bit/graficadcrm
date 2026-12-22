@@ -105,6 +105,7 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           IA_AUTO_TELEFONOS: ${{ secrets.IA_AUTO_TELEFONOS }}
+          LINEAS_SOLO_REGISTRO: ${{ secrets.LINEAS_SOLO_REGISTRO }}
         run: |
           # Solo las dependencias que necesita el servidor para funcionar.
           npm ci --omit=dev --workspace server
@@ -113,6 +114,8 @@ jobs:
           if [ -n "$GEMINI_API_KEY" ]; then printf 'GEMINI_API_KEY=%s\n' "$(printf '%s' "$GEMINI_API_KEY" | tr -d '[:space:]')" >> .env; fi
           # Numeros de prueba a los que la IA responde sola (opcional; vacio = nunca).
           if [ -n "$IA_AUTO_TELEFONOS" ]; then printf 'IA_AUTO_TELEFONOS=%s\n' "$(printf '%s' "$IA_AUTO_TELEFONOS" | tr -d '[:space:]')" >> .env; fi
+          # Lineas donde el CRM solo registra y no responde solo (opcional).
+          if [ -n "$LINEAS_SOLO_REGISTRO" ]; then printf 'LINEAS_SOLO_REGISTRO=%s\n' "$(printf '%s' "$LINEAS_SOLO_REGISTRO" | tr -d '[:space:]')" >> .env; fi
           carpetas="server/dist server/package.json client/dist node_modules package.json .env"
           [ -d server/node_modules ] && carpetas="$carpetas server/node_modules"
           tar -czf paquete.tar.gz $carpetas

@@ -24,6 +24,11 @@ export const env = {
     .split(',')
     .map((n) => n.replace(/\D/g, ''))
     .filter(Boolean),
+  // Números de las líneas (solo dígitos, con 591) donde el CRM no responde solo.
+  lineasSoloRegistro: (process.env.LINEAS_SOLO_REGISTRO || '')
+    .split(',')
+    .map((n) => n.replace(/\D/g, ''))
+    .filter(Boolean),
   // Carpeta donde se guardan las sesiones de WhatsApp. En el servidor apunta
   // fuera del código, para que publicar una versión nueva no obligue a
   // escanear el QR otra vez.

@@ -16,7 +16,7 @@ import { etiquetasRouter } from './routes/etiquetas.js';
 import { lineasRouter } from './routes/lineas.js';
 import { usuariosRouter } from './routes/usuarios.js';
 import { iniciarConexion } from './whatsapp/conexion.js';
-import { carpetaAuth } from './whatsapp/sesiones.js';
+import { carpetaAuth, obtenerSesion } from './whatsapp/sesiones.js';
 
 // Con varias líneas corriendo en el mismo proceso, un error sin atrapar de
 // UNA sesión de WhatsApp no puede tirar abajo el servidor entero — eso
@@ -44,6 +44,21 @@ app.use(iaRouter);
 // Para saber si el CRM arrancó bien: el despliegue la consulta después de
 // publicar una versión nueva y, si no responde, vuelve a la anterior.
 app.get('/salud', (_req, res) => {
+  res.json({ ok: true });
+});
+
+// Para el vigilante externo (UptimeRobot): responde 200 si TODAS las líneas que
+// tienen sesión guardada están conectadas de verdad, y 503 si alguna se cayó.
+// No expone datos: solo "ok" o "linea_caida". Los primeros 3 minutos después de
+// arrancar siempre dice ok, porque las líneas se reconectan escalonadas.
+app.get('/estado', async (_req, res) => {
+  if (process.uptime() < 180) return res.json({ ok: true, nota: 'arrancando' });
+  const { data: lineas, error } = await supabase.from('lineas_whatsapp').select('id');
+  if (error) return res.status(503).json({ ok: false, problema: 'base_de_datos' });
+  const caidas = (lineas ?? []).filter(
+    (l) => fs.existsSync(carpetaAuth(l.id)) && obtenerSesion(l.id)?.estado !== 'activo',
+  ).length;
+  if (caidas > 0) return res.status(503).json({ ok: false, problema: 'linea_caida' });
   res.json({ ok: true });
 });
 
