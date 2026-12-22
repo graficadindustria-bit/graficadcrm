@@ -41,6 +41,15 @@ export default function DetalleCelular({ numero, cliente, telefono, datos: d, on
           </tbody>
         </table>
         <div className="text-right text-[20px] font-bold tabular-nums" style={{ color: TEXTO_PRIMARIO }}>{formatoBs(d.total)}</div>
+        {!!d.imagenes?.length && (
+          <div className="flex gap-2 flex-wrap">
+            {d.imagenes.map((im) => (
+              <a key={im.url} href={im.url} target="_blank" rel="noreferrer" title={`Abrir ${im.nombre}`}>
+                <img src={im.url} alt={im.nombre} className="rounded-lg object-contain" style={{ height: 130, maxWidth: 200, border: '1px solid var(--line)', backgroundColor: '#fff' }} />
+              </a>
+            ))}
+          </div>
+        )}
         {d.nota && <div><b>Nota:</b> {d.nota}</div>}
         <div className="flex items-center gap-3 flex-wrap">
           <Boton variante="secundario" icono={Copy} onClick={() => onCopiar(orden)}>Copiar orden de corte</Boton>

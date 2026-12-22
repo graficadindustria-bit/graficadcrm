@@ -79,4 +79,4 @@ El cotizador del celular vive en `graficad-web/cotizador`. Para unirlo al CRM: *
 - Acá se ven con la marca «Celular» y su número original. No se editan; se corrigen en el teléfono.
 - «Pagó anticipo» y «Rechazada» vuelven al teléfono. Si los dos cambiaron el estado, vale el del CRM.
 - El enlace lleva la dirección y la clave pública de Supabase, que ya están en la página del CRM. Los permisos los hace cumplir la base.
-- Todavía no suben las imágenes adjuntas.
+- Las fotos y diseños adjuntos suben a `media/cotizaciones/<empresa>/celular/` y se ven en el detalle. Si una foto falla, la cotización sube igual y la foto se reintenta.

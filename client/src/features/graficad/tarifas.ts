@@ -152,6 +152,8 @@ export interface CotizacionCelular {
   factura_bs: number;
   total: number;
   lineas: { desc: string; det: string; taller: string; total: number }[];
+  /** Fotos y diseños adjuntos, ya subidos al bucket `media`. */
+  imagenes?: { nombre: string; url: string }[];
 }
 
 export const LAMINAS: Record<Lamina, { nombre: string; medida: string }> = {
