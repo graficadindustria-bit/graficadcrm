@@ -18,6 +18,11 @@ export const env = {
   port: Number(process.env.PORT) || 3001,
   // Opcional: sin clave, el botón "Sugerir con IA" avisa que no está configurado.
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+  // Opcionales: mejorar la foto del cliente (ChatGPT) y revisarla (Claude) en el
+  // cotizador. Son cuentas para programas, que se pagan por uso.
+  openaiApiKey: (process.env.OPENAI_API_KEY || '').trim(),
+  anthropicApiKey: (process.env.ANTHROPIC_API_KEY || '').trim(),
+  iaImagenesPorDia: Number(process.env.IA_IMAGENES_POR_DIA) || 40,
   // Números (solo dígitos, con 591) a los que la IA SÍ responde sola, para probar.
   // Vacío = la IA nunca responde sola.
   iaAutoTelefonos: (process.env.IA_AUTO_TELEFONOS || '')

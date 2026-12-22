@@ -71,6 +71,12 @@ Formatos: DXF de texto (el que importa RDWorks), SVG o PLT, exportados desde Cor
 
 Los minutos de grabado son una estimación a 100 mm/s con pasadas cada 0,1 mm, hasta confirmarlo en la máquina. El vectorizador (`imagenVector.js`) es el mismo de la app Cotizador (`graficad-web/cotizador/imagen.js`).
 
+### Mejorar la foto con ChatGPT
+
+**Sin costo extra**, con el ChatGPT de cada uno: descargar la foto (se copian las indicaciones), pegarlas en ChatGPT y subir la imagen que devuelve. El vector se dibuja sobre la foto original para ver si algo cambió, y avisa si la proporción se movió más de 3 %. «Recordar para todos los trabajos» suma la corrección a las indicaciones siguientes, también en el celular (se guarda con las tarifas; solo supervisor y dueño).
+
+**Automático, con costo por imagen** (apagado): aparece solo si el servidor tiene `OPENAI_API_KEY`. ChatGPT mejora, Claude (`ANTHROPIC_API_KEY`) compara con la original y el programa de siempre traza y mide. Las claves van en los secretos del repositorio. Tope: 40 imágenes por día (`IA_IMAGENES_POR_DIA`).
+
 ## Enlace con el cotizador del celular
 
 El cotizador del celular vive en `graficad-web/cotizador`. Para unirlo al CRM: **Cotizador → Conectar celular**, copiar el enlace, abrirlo en el teléfono y entrar con el usuario del CRM.

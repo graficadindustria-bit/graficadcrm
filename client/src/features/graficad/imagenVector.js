@@ -550,5 +550,17 @@ export const Imagen = (() => {
     return { mejorada: mej.lienzo, dpi: mej.dpi, bn, vector: v };
   }
 
-  return { abrir, enderezar, mejorar, blancoNegro, vistaMascara, vectorizar, procesar, svg, dxf, superponer, png300 };
+  // Ubica el vector sobre OTRA versión de la imagen (la original del cliente), alineando el borde de la tinta.
+  // Devuelve cuánto cambió la proporción alto/ancho (0 = igual): si no es casi cero, el diseño se deformó.
+  async function ubicarSobre(foto, v) {
+    const bn = await blancoNegro(foto);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < bn.w * bn.h; i++) if (bn.m[i]) { const x = i % bn.w, y = (i / bn.w) | 0; if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+    if (x1 < x0) return 0;
+    const esc = foto.width / bn.w;
+    v.mmPorPxFoto = v.anchoMM / ((x1 - x0 + 1) * esc); v.origenFoto = [x0 * esc, y0 * esc];
+    return (v.altoMM / v.anchoMM) / ((y1 - y0 + 1) / (x1 - x0 + 1)) - 1;
+  }
+
+  return { abrir, enderezar, mejorar, blancoNegro, vistaMascara, vectorizar, procesar, ubicarSobre, svg, dxf, superponer, png300 };
 })();

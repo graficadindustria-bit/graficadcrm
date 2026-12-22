@@ -164,6 +164,13 @@ export type RespuestaAutomaticaRow = {
   activo: boolean;
 };
 
+// Solo lectura acá: la escribe el Cotizador (client/src/features/graficad).
+export type GraficadTarifasRow = {
+  empresa_id: string;
+  datos: { reglasImagen?: unknown };
+  actualizado_en: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -178,6 +185,7 @@ export type Database = {
       respuestas_automaticas: TableDef<RespuestaAutomaticaRow>;
       bot_sesiones: TableDef<BotSesionRow>;
       mensajes_programados: TableDef<MensajeProgramadoRow>;
+      graficad_tarifas: TableDef<GraficadTarifasRow>;
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;

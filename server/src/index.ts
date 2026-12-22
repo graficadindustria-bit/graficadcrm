@@ -10,6 +10,7 @@ import { env } from './config/env.js';
 import { supabase } from './supabase/client.js';
 import { botRouter } from './routes/bot.js';
 import { iaRouter } from './routes/ia.js';
+import { imagenIaRouter } from './routes/imagen-ia.js';
 import { empresasRouter } from './routes/empresas.js';
 import { enviarRouter } from './routes/enviar.js';
 import { etiquetasRouter } from './routes/etiquetas.js';
@@ -32,6 +33,7 @@ process.on('uncaughtException', (err) => {
 
 const app = express();
 app.use(cors({ origin: env.corsOrigin }));
+app.use(imagenIaRouter); // antes del json general: recibe imágenes grandes
 app.use(express.json());
 app.use(enviarRouter);
 app.use(etiquetasRouter);

@@ -41,6 +41,8 @@ export const Imagen: {
   /** Esquinas en píxeles: arriba izquierda, arriba derecha, abajo derecha, abajo izquierda. */
   enderezar(foto: HTMLCanvasElement, esquinas: Esquina[]): HTMLCanvasElement;
   procesar(foto: HTMLCanvasElement, op: OpcionesVector): Promise<Resultado>;
+  /** Alinea el vector con otra versión de la imagen. Devuelve cuánto cambió la proporción (0 = igual). */
+  ubicarSobre(foto: HTMLCanvasElement, v: Vector): Promise<number>;
   dxf(v: Vector): string;
   superponer(foto: HTMLCanvasElement, v: Vector, max?: number): HTMLCanvasElement;
 };
