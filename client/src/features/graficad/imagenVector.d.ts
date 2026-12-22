@@ -24,8 +24,18 @@ export interface Resultado {
   mejorada: HTMLCanvasElement;
   dpi: number | null;
   /** tenues: partes muy claras o de línea fina que se agregaron al diseño. */
-  bn: { umbral: number; invertida: boolean; tenues: number };
+  bn: {
+    umbral: number;
+    invertida: boolean;
+    tenues: number;
+    /** Formas de color claro (amarillo, naranja, celeste) que se agregaron por su color. */
+    colores: number;
+  };
   vector: Vector;
+  /** Parece una foto con fondo, sombras u objetos: los metros no sirven para cotizar. */
+  foto: boolean;
+  /** La imagen es muy chica: las letras finas pueden salir cortadas. */
+  chica: boolean;
 }
 
 export interface OpcionesVector {

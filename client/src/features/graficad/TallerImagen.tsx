@@ -359,6 +359,9 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
               {corteM > 0 && <> · <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(corteM)} m</b> de corte · {v.exterior.n} pieza{v.exterior.n === 1 ? '' : 's'}</>}
               {grabadoMin > 0 && <> · ≈ <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(grabadoMin, 1)} min</b> de grabado (estimado a {VELOCIDAD_GRABADO} mm/s)</>}
               {trabajo === 'calado' && v.islas.n > 0 && <div style={{ color: AMBER }}>{v.islas.n} pieza{v.islas.n === 1 ? ' queda' : 's quedan'} suelta{v.islas.n === 1 ? '' : 's'} dentro de un hueco.</div>}
+              {res.foto && <div role="alert" style={{ color: AMBER }}><b>No cotices todavía con estos metros.</b> Parece una foto con fondo, sombras u objetos, y también se contaron. Primero limpiá la imagen con ChatGPT y volvé a vectorizar.</div>}
+              {res.chica && <div style={{ color: AMBER }}><b>La imagen es muy chica.</b> Las letras finas pueden salir cortadas: pedile al cliente la imagen original o mejorala con ChatGPT.</div>}
+              {res.bn.colores > 0 && <div>Se {res.bn.colores === 1 ? 'incluyó 1 forma de color claro' : `incluyeron ${res.bn.colores} formas de color claro`} (amarillo, naranja, celeste).</div>}
               {res.bn.tenues > 0 && <div style={{ color: AMBER }}>{res.bn.tenues === 1 ? 'Se incluyó 1 parte tenue' : `Se incluyeron ${res.bn.tenues} partes tenues`} del diseño. Si no va, desmarcala en «Si el contorno no sigue bien el diseño».</div>}
               {Math.abs(deforma) > 0.03 && <div style={{ color: AMBER }}>La imagen mejorada no tiene la misma proporción que la foto ({formatoNumero(Math.abs(deforma) * 100, 0)} % de diferencia). Revisá que ChatGPT no haya deformado o cortado el diseño.</div>}
               {v.detalleMin > 0 && <div style={{ color: AMBER }}>{v.detalleMin} detalle{v.detalleMin === 1 ? '' : 's'} de menos de 1 mm: el láser los puede perder.</div>}

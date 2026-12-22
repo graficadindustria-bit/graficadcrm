@@ -221,23 +221,167 @@ export const Imagen = (() => {
     }
     return { n: total, zona, dif, alto };
   }
-  // op: { tenues (false = no buscar partes tenues), umbral (0-255 o null = automático), invertir, rellenar (todo en negro: silueta), motasMM, anchoMM }
+  // Trazos finísimos de una letra (los remates de una tipografía elegante): quedan más claros que el umbral y la letra salía cortada.
+  // Se buscan como crestas: un punto más marcado que sus dos costados. Solo cuentan si siguen a una forma ya encontrada y son largos;
+  // un puente corto entre dos piezas es una separación, y se respeta. Se cortan a media altura de su propio contraste.
+  function trazosFinos(L, m, w, h, inv, u) {
+    const n = w * h, hist = new Uint32Array(256); let papel = 0;
+    for (let i = 0; i < n; i++) if (!m[i]) { hist[Math.min(255, L[i] | 0)]++; papel++; }
+    let fondo = 0; for (let t = 1; t < 256; t++) if (hist[t] > hist[fondo]) fondo = t;
+    let parejo = 0; for (let t = Math.max(0, fondo - 8); t <= Math.min(255, fondo + 8); t++) parejo += hist[t];
+    if (parejo < papel * 0.85) return { n: 0 };
+    const dif = (i) => (inv ? L[i] - fondo : fondo - L[i]), corte = Math.abs(fondo - u), piso = Math.max(20, corte * 0.3);
+    const R = Math.max(4, Math.round(Math.max(w, h) / 500)), lados = [[R, 0], [0, R], [Math.round(R * 0.7), Math.round(R * 0.7)], [Math.round(R * 0.7), -Math.round(R * 0.7)]];
+    const c = new Uint8Array(n);
+    for (let y = R; y < h - R; y++) for (let x = R; x < w - R; x++) {
+      const i = y * w + x, v = dif(i); if (v < piso || v > corte * 1.25) continue;
+      for (const [a, b] of lados) { const k = b * w + a; if (Math.max(dif(i - k), dif(i + k)) < v * 0.5) { c[i] = 1; break; } }
+    }
+    const cc = componentes(c, w, h, 1), N = cc.tam.length, junto = new Uint8Array(N), x0 = new Int32Array(N).fill(w), x1 = new Int32Array(N), y0 = new Int32Array(N).fill(h), y1 = new Int32Array(N);
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x, id = cc.lab[i]; if (id < 0) continue;
+      if (m[i] || m[i - 2] || m[i + 2] || m[i - 2 * w] || m[i + 2 * w]) junto[id] = 1;
+      if (m[i]) continue;
+      if (x < x0[id]) x0[id] = x; if (x > x1[id]) x1[id] = x; if (y < y0[id]) y0[id] = y; if (y > y1[id]) y1[id] = y;
+    }
+    const alto = new Float32Array(n); let total = 0;
+    for (let id = 0; id < N; id++) if (junto[id] && Math.max(x1[id] - x0[id], y1[id] - y0[id]) >= R * 2.5) { total++; junto[id] = 2; }
+    if (!total) return { n: 0 };
+    const r = Math.ceil(R / 2);
+    for (let i = 0; i < n; i++) {
+      if (cc.lab[i] < 0 || junto[cc.lab[i]] !== 2) continue;
+      const v = dif(i); for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const q = i + b * w + a; if (q >= 0 && q < n && alto[q] < v) alto[q] = v; }
+    }
+    const campo = new Float32Array(n).fill(-1);
+    for (let i = 0; i < n; i++) if (alto[i] && !m[i]) { const v = Math.max(0, Math.min(1, dif(i) / alto[i])); campo[i] = v; if (v >= 0.5) m[i] = 1; }
+    return { n: total, campo };
+  }
+  // Colores claros (amarillo, naranja, celeste) que por su brillo se confunden con el papel: se reconocen por el color.
+  // Solo con papel parejo. Se agrega la mancha de color que da al papel; si está encerrada en la tinta es un hueco del
+  // dibujo, y si tiene letras o figuras encima es un panel de fondo: esas quedan como estaban.
+  // Devuelve { n, campo, limpio }: cuántas, el borde fino de cada una y qué parte del papel es pareja (0 a 1).
+  function coloresClaros(d, L, m, w, h, inv, motaPx, otro) {
+    const n = w * h, cb = new Float32Array(n), cr = new Float32Array(n), cubo = new Map();
+    // el papel es lo que llega al borde de la imagen; si un marco lo encierra, todo lo que no es tinta
+    const cp = componentes(m, w, h, 0), fuera = new Uint8Array(n); let nf = 0, np = 0;
+    for (let i = 0; i < n; i++) if (!m[i]) { np++; if (cp.toca[cp.lab[i]]) { fuera[i] = 1; nf++; } }
+    if (otro || nf < np * 0.15) for (let i = 0; i < n; i++) fuera[i] = m[i] ? 0 : 1;
+    for (let i = 0; i < n; i++) {
+      const R = d[i * 4], G = d[i * 4 + 1], B = d[i * 4 + 2];
+      cb[i] = -0.169 * R - 0.331 * G + 0.5 * B; cr[i] = 0.5 * R - 0.419 * G - 0.081 * B;
+      if (fuera[i] && i % 7 === 0) { const q = ((L[i] >> 3) << 12) | (((cb[i] + 128) >> 3) << 6) | ((cr[i] + 128) >> 3); cubo.set(q, (cubo.get(q) || 0) + 1); }
+    }
+    let q = 0, mx = 0; for (const [a, b] of cubo) if (b > mx) { mx = b; q = a; }
+    if (!mx) return { n: 0, limpio: 0 };
+    const [pL, pb, pr] = otro || [((q >> 12) << 3) + 4, (((q >> 6) & 63) << 3) - 124, ((q & 63) << 3) - 124];
+    const croma = (i) => Math.hypot(cb[i] - pb, cr[i] - pr), D = (i) => Math.hypot(L[i] - pL, cb[i] - pb, cr[i] - pr);
+    let papel = 0, parejo = 0; const f = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (!m[i]) { const c = croma(i); if (fuera[i]) { papel++; if (c < 14 && Math.abs(L[i] - pL) < 18) parejo++; } if (c > 24) f[i] = 1; }
+    const limpio = parejo / papel, nada = { n: 0, limpio };
+    if (limpio < 0.35) return nada;
+    const cc = componentes(f, w, h, 1), N = cc.tam.length; if (!N) return nada;
+    // interior liso de cada mancha: el borde borroso de otra figura también tiene color, pero nunca es liso
+    const semillas = Array.from({ length: N }, () => null), alPapel = new Uint32Array(N), aTinta = new Uint32Array(N);
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x, id = cc.lab[i]; if (id < 0) continue;
+      for (const j of [i - 1, i + 1, i - w, i + w]) if (cc.lab[j] !== id) { if (fuera[j]) alPapel[id]++; else aTinta[id]++; }
+      if (cc.lab[i - 2] === id && cc.lab[i + 2] === id && cc.lab[i - 2 * w] === id && cc.lab[i + 2 * w] === id
+        && Math.abs(L[i + 2] - L[i - 2]) < 8 && Math.abs(L[i + 2 * w] - L[i - 2 * w]) < 8) { const s = semillas[id] || (semillas[id] = new Uint32Array(400)); s[0]++; s[1 + Math.min(398, D(i) | 0)]++; }
+    }
+    // tinta rodeada por una sola mancha: letras sobre un panel
+    const ct = componentes(m, w, h, 1), vec = new Uint32Array(ct.tam.length), quien = new Int32Array(ct.tam.length).fill(-1), igual = new Uint32Array(ct.tam.length);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, t = ct.lab[i]; if (t < 0) continue;
+      for (const j of [i - 1, i + 1, i - w, i + w]) if (!m[j]) { vec[t]++; const id = cc.lab[j]; if (id < 0 || !semillas[id]) continue; if (quien[t] < 0) quien[t] = id; if (quien[t] === id) igual[t]++; }
+    }
+    const brilloT = new Float32Array(ct.tam.length), brilloC = new Float32Array(N);
+    for (let i = 0; i < n; i++) if (ct.lab[i] >= 0) brilloT[ct.lab[i]] += L[i]; else if (cc.lab[i] >= 0) brilloC[cc.lab[i]] += L[i];
+    const panel = new Uint8Array(N), pisa = new Uint16Array(N);
+    for (let t = 0; t < ct.tam.length; t++) {
+      const id = quien[t]; if (id < 0 || ct.tam[t] <= motaPx * 3 || Math.abs(brilloT[t] / ct.tam[t] - brilloC[id] / cc.tam[id]) < 35) continue; // casi del mismo tono: es parte de la mancha
+      if (igual[t] > vec[t] * 0.8) panel[id] = 1; else if (inv && igual[t] > vec[t] * 0.15 && ++pisa[id] >= 2) panel[id] = 1;
+    }
+    const tope = new Float32Array(N), tono = new Float32Array(N), cuantos = new Uint32Array(N), propio = new Float32Array(N); let total = 0;
+    for (let i = 0; i < n; i++) { const id = cc.lab[i]; if (id >= 0) { tono[id] += croma(i); propio[id] += Math.hypot(cb[i], cr[i]); cuantos[id]++; } }
+    for (let id = 0; id < N; id++) {
+      const s = semillas[id]; if (!s || cc.toca[id] || panel[id] || cc.tam[id] < motaPx * 3 || tono[id] < cuantos[id] * 40 || propio[id] < cuantos[id] * 30 || s[0] < cc.tam[id] * 0.15 || alPapel[id] < (alPapel[id] + aTinta[id]) * 0.25) continue;
+      let ac = 0, t = 0; while (t < 398 && (ac += s[1 + t]) < s[0] / 2) t++;
+      tope[id] = t; total++;
+    }
+    // un panel grande (letrero crema sobre fondo blanco) es el papel de lo que tiene encima: se busca otra vez sobre ese color
+    let mayor = -1; if (!otro) for (let id = 0; id < N; id++) if (panel[id] && tono[id] < cuantos[id] * 40 && cc.tam[id] > papel * 0.25 && (mayor < 0 || cc.tam[id] > cc.tam[mayor])) mayor = id;
+    let sobre = null;
+    if (mayor >= 0) {
+      let b = 0, c = 0; for (let i = 0; i < n; i++) if (cc.lab[i] === mayor) { b += cb[i]; c += cr[i]; }
+      const k = cc.tam[mayor]; sobre = coloresClaros(d, L, m, w, h, inv, motaPx, [brilloC[mayor] / k, b / k, c / k]);
+    }
+    if (!total) return sobre && sobre.n ? { ...sobre, limpio } : nada;
+    const campo = sobre && sobre.n ? sobre.campo : new Float32Array(n).fill(-1); if (sobre) total += sobre.n;
+    for (let i = 0; i < n; i++) { const id = cc.lab[i]; if (id >= 0 && tope[id]) { const v = Math.min(1, D(i) / tope[id]); campo[i] = v; if (v >= 0.5) m[i] = 1; } }
+    return { n: total, campo, limpio };
+  }
+  // Tinta a medio tono: qué parte es y qué ancho tiene alrededor de la tinta firme (px). En un dibujo limpio es solo el borde.
+  function difuso(L, w, h, inv, u, fr) {
+    const n = w * h, H = new Uint32Array(256), es = (i, t) => (inv ? L[i] >= t : L[i] < t); let tinta = 0;
+    for (let i = 0; i < n; i++) if (es(i, u)) { tinta++; H[Math.min(255, L[i] | 0)]++; }
+    let pico = inv ? 255 : 0, ac = 0; for (; pico >= 0 && pico <= 255; pico += inv ? -1 : 1) { ac += H[pico]; if (ac > tinta * 0.1) break; }
+    const t = u + (pico - u) * fr; let suave = 0, per = 0;
+    for (let i = w; i < n - w; i++) { if (es(i, t)) { if (!es(i - 1, t) || !es(i + 1, t) || !es(i - w, t) || !es(i + w, t)) per++; } else if (es(i, u)) suave++; }
+    return { ancho: suave / Math.max(1, per), parte: suave / Math.max(1, tinta), pico };
+  }
+  const mediosTonos = (q) => q.ancho > 8 && q.parte > 0.33;
+  function enElBorde(L, w, h, inv, u) {
+    let b = 0; const es = (i) => (L[i] < u) !== inv;
+    for (let x = 0; x < w; x++) b += es(x) + es((h - 1) * w + x);
+    for (let y = 0; y < h; y++) b += es(y * w) + es(y * w + w - 1);
+    return b / (2 * (w + h));
+  }
+  // ¿Es la foto de un lugar o de un producto y no un dibujo limpio? Entonces los metros incluyen fondo, sombras y objetos
+  // y no sirven para cotizar: hay que limpiar la imagen antes. (Reglas medidas con 93 trabajos ya entregados.)
+  function esFoto(bn, v) {
+    const f = v.formas.length;
+    return (bn.borde >= 0.1 && bn.limpio < 0.9) || bn.limpio < 0.35 || (f > 150 && bn.limpio < 0.7) || (bn.medios && (bn.limpio < 0.75 || (f > 60 && bn.limpio < 0.85)));
+  }
+  // op: { colores (false = solo por brillo), tenues (false = no buscar partes tenues), umbral (0-255 o null = automático), invertir, rellenar (todo en negro: silueta), motasMM, anchoMM }
   async function blancoNegro(src, op = {}) {
     const k = Math.min(1, MAX_TRABAJO / Math.max(src.width, src.height));
     const w = Math.round(src.width * k), h = Math.round(src.height * k);
     const c = lienzo(w, h), g = ctx(c); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, w, h);
     const d = g.getImageData(0, 0, w, h).data, n = w * h;
-    let L = new Float32Array(n);
-    for (let i = 0; i < n; i++) L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-    L = gauss(L, w, h, 1);
-    const hist = new Uint32Array(256); for (let i = 0; i < n; i++) hist[Math.min(255, L[i] | 0)]++;
-    const u = op.umbral == null ? otsu(hist, n) : op.umbral;
+    const claridad = (deColor) => {
+      const a = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const R = d[i * 4], G = d[i * 4 + 1], B = d[i * 4 + 2]; a[i] = deColor ? Math.max(R, G, B) : 0.299 * R + 0.587 * G + 0.114 * B; }
+      return gauss(a, w, h, 1);
+    };
+    let L = claridad(false);
+    const partir = () => {
+      const hist = new Uint32Array(256); for (let i = 0; i < n; i++) hist[Math.min(255, L[i] | 0)]++;
+      return op.umbral == null ? otsu(hist, n) : op.umbral;
+    };
+    let u = partir();
     // ¿fondo oscuro? (el borde de la imagen es mayormente "tinta") → invertir solo
     let oscuros = 0, tot = 0;
     for (let x = 0; x < w; x++) { tot += 2; if (L[x] < u) oscuros++; if (L[(h - 1) * w + x] < u) oscuros++; }
     for (let y = 0; y < h; y++) { tot += 2; if (L[y * w] < u) oscuros++; if (L[y * w + w - 1] < u) oscuros++; }
     const fondoOscuro = oscuros / tot > 0.6, inv = op.invertir == null ? fondoOscuro : !!op.invertir;
-    const m = new Uint8Array(n), crudo = new Uint8Array(n);
+    // Resplandor de un letrero encendido: la mitad de abajo del brillo es luz sobre el fondo, no pieza. Se corta más arriba.
+    let borde; const sinResplandor = () => {
+      borde = enElBorde(L, w, h, inv, u);
+      const luz = difuso(L, w, h, inv, u, 0.25);
+      if (op.umbral != null || !inv || borde >= 0.05 || luz.ancho <= 3.5 || luz.parte <= 0.2) return false;
+      u = Math.round(u + (luz.pico - u) * 0.5); return true;
+    };
+    if (!sinResplandor() && op.umbral == null && op.colores !== false && inv && fondoOscuro) {
+      // Fondo negro parejo: un rojo o un azul vivos «pesan» poco en brillo y se perdían; ahí manda el color más fuerte del punto.
+      const M = claridad(true); let negro = 0;
+      for (let x = 0; x < w; x++) negro += (M[x] < 45) + (M[(h - 1) * w + x] < 45);
+      for (let y = 0; y < h; y++) negro += (M[y * w] < 45) + (M[y * w + w - 1] < 45);
+      if (negro / (2 * (w + h)) > 0.9) {
+        const antes = [L, u, borde], foto = mediosTonos(difuso(L, w, h, inv, u, 0.5)); L = M; u = partir();
+        if (sinResplandor() && foto) [L, u, borde] = antes; // brillos y reflejos de una foto: el color engaña, queda el brillo
+      }
+    }
+    const m = new Uint8Array(n), crudo = new Uint8Array(n), medio = difuso(L, w, h, inv, u, 0.5);
     for (let i = 0; i < n; i++) crudo[i] = m[i] = (L[i] < u) !== inv ? 1 : 0;
     await espera();
     // limpiar motas de tinta y huecos chicos (polvo, ruido, compresión)
@@ -245,8 +389,14 @@ export const Imagen = (() => {
     const motaPx = Math.max(4, mmPx ? Math.round(((op.motasMM ?? 0.8) / mmPx) ** 2) : Math.round(n * 0.00002));
     // con el umbral puesto a mano manda la persona
     const ten = op.tenues === false || op.umbral != null ? { n: 0 } : partesTenues(L, m, w, h, inv, motaPx);
+    const col = op.colores === false || op.umbral != null ? { n: 0, limpio: 1 } : coloresClaros(d, L, m, w, h, inv, motaPx);
+    const fin = op.umbral != null ? { n: 0 } : trazosFinos(L, m, w, h, inv, u);
     let cc = componentes(m, w, h, 1);
-    for (let i = 0; i < n; i++) if (m[i] && cc.tam[cc.lab[i]] < motaPx) m[i] = 0;
+    // raya fina pegada al borde de la imagen: es el recorte de la captura, no parte del dibujo
+    const raya = new Uint8Array(cc.tam.length), caja = cc.tam.map(() => [w, h, 0, 0]);
+    for (let i = 0; i < n; i++) { const id = cc.lab[i]; if (id < 0 || !cc.toca[id]) continue; const x = i % w, y = (i / w) | 0, c = caja[id]; if (x < c[0]) c[0] = x; if (y < c[1]) c[1] = y; if (x > c[2]) c[2] = x; if (y > c[3]) c[3] = y; }
+    caja.forEach((c, id) => { const an = c[2] - c[0] + 1, al = c[3] - c[1] + 1, fino = Math.max(w, h) * 0.01; if (cc.toca[id] && ((an <= fino && al > h * 0.5) || (al <= fino && an > w * 0.5))) raya[id] = 1; });
+    for (let i = 0; i < n; i++) if (m[i] && (cc.tam[cc.lab[i]] < motaPx || raya[cc.lab[i]])) m[i] = 0;
     cc = componentes(m, w, h, 0);
     for (let i = 0; i < n; i++) if (!m[i] && !cc.toca[cc.lab[i]] && (op.rellenar || cc.tam[cc.lab[i]] < motaPx)) m[i] = 1;
     // campo continuo para trazar el borde con precisión subpíxel (usa el antialias de la imagen);
@@ -254,11 +404,13 @@ export const Imagen = (() => {
     const campo = new Float32Array(n), sx = 1 / 48;
     for (let i = 0; i < n; i++) {
       if (ten.n && ten.zona[i]) { const v = ten.zona[i] === 2 ? 1 : ten.dif[i] / Math.max(1, ten.alto[i]); campo[i] = v < 0 ? 0 : v > 1 ? 1 : v; continue; }
+      if (col.n && col.campo[i] >= 0) { campo[i] = m[i] === (col.campo[i] >= 0.5 ? 1 : 0) ? col.campo[i] : m[i]; continue; }
+      if (fin.n && fin.campo[i] >= 0) { campo[i] = m[i] === (fin.campo[i] >= 0.5 ? 1 : 0) ? fin.campo[i] : m[i]; continue; }
       if (m[i] !== crudo[i]) { campo[i] = m[i]; continue; }
       const v = 0.5 + (inv ? L[i] - u : u - L[i]) * sx;
       campo[i] = v < 0 ? 0 : v > 1 ? 1 : v;
     }
-    return { m, campo, w, h, umbral: u, tenues: ten.n, invertida: inv, fondoOscuro, escala: src.width / w };
+    return { m, campo, w, h, umbral: u, tenues: ten.n, finos: fin.n, colores: col.n, limpio: col.limpio, borde, medios: mediosTonos(medio), invertida: inv, fondoOscuro, escala: src.width / w };
   }
   function vistaMascara(bn) {
     const c = lienzo(bn.w, bn.h), g = ctx(c), id = g.createImageData(bn.w, bn.h), d = id.data;
@@ -343,6 +495,9 @@ export const Imagen = (() => {
     let al = det ? (X0 * C11 - X1 * C01) / det : 0, ar = det ? (C00 * X1 - C01 * X0) / det : 0;
     const dist = largo(sub(l, f)), eps = 1e-6 * dist;
     if (al < eps || ar < eps) al = ar = dist / 3;
+    // con pocos puntos el cálculo puede mandar la curva muy lejos (una espina): nunca más allá de lo que mide el tramo
+    let arco = 0; for (let i = 1; i < p.length; i++) arco += largo(sub(p[i], p[i - 1]));
+    if (al > arco || ar > arco) { al = Math.min(al, arco / 3); ar = Math.min(ar, arco / 3); }
     return [f, suma(f, por(t1, al)), suma(l, por(t2, ar)), l];
   }
   function reparam(c, p, u) {
@@ -396,7 +551,28 @@ export const Imagen = (() => {
     return res;
   }
   // Devuelve lista de segmentos: { l: [p0, p1] } recta o { c: [p0, c1, c2, p3] } curva.
+  // Una pieza angosta (la «i» de un texto chico) mide menos que la ventana de esquinas y sus dos lados se juntarían en
+  // una línea sin cuerpo. Se controla cada trazado: si perdió o ganó área, se repite con más detalle.
   function trazar(lazo, op) {
+    const real = Math.abs(areaPoli(lazo)); let per = 0;
+    for (let i = 0; i < lazo.length; i++) per += largo(sub(lazo[(i + 1) % lazo.length], lazo[i]));
+    const grosor = 2 * real / (per || 1), base = op.ventana || 6; let mejor = null, dif = Infinity;
+    for (const k of new Set([base, Math.max(2, Math.min(base, Math.round(grosor))), 3, 2])) {
+      if (k > base) continue;
+      const segs = trazarCon(lazo, { ...op, ventana: k }); if (!segs) continue;
+      const pol = []; for (const s of segs) { if (s.l) pol.push(s.l[0]); else for (let i = 0; i < 8; i++) pol.push(bez(s.c, i / 8)); }
+      const e = Math.abs(Math.abs(areaPoli(pol)) - real);
+      if (e < dif) { dif = e; mejor = segs; }
+      if (e <= Math.max(real * 0.06, 1.5)) break;
+    }
+    return dif <= Math.max(real * 0.2, 4) || !mejor ? mejor : lazoCurvo(lazo);
+  }
+  // último recurso: el contorno medido, sin buscar esquinas ni rectas
+  function lazoCurvo(lazo) {
+    const p = remuestrear(lazo, 1.5), s = []; for (let i = 0; i < p.length; i++) s.push({ l: [p[i], p[(i + 1) % p.length]] });
+    return s;
+  }
+  function trazarCon(lazo, op) {
     const paso = 1;
     const p = remuestrear(lazo, paso);
     if (p.length < 8) return null;
@@ -613,7 +789,7 @@ export const Imagen = (() => {
     for (let i = 0; i < bn.w * bn.h; i++) if (bn.m[i]) { const x = i % bn.w, y = (i / bn.w) | 0; if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; }
     const escFoto = foto.width / bn.w;
     v.mmPorPxFoto = op.anchoMM / ((x1 - x0 + 1) * escFoto); v.origenFoto = [x0 * escFoto, y0 * escFoto];
-    return { mejorada: mej.lienzo, dpi: mej.dpi, bn, vector: v };
+    return { mejorada: mej.lienzo, dpi: mej.dpi, bn, vector: v, foto: op.umbral == null && esFoto(bn, v), chica: Math.max(foto.width, foto.height) < 800 };
   }
 
   // Ubica el vector sobre OTRA versión de la imagen (la original del cliente), alineando el borde de la tinta.

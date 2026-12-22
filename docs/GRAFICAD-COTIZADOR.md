@@ -73,6 +73,12 @@ Los minutos de grabado son una estimación a 100 mm/s con pasadas cada 0,1 mm, h
 
 Las **partes tenues** (colores muy claros o contornos de línea fina) se agregan solas si el fondo es liso, con un aviso. Un contorno fino vacío se toma como una pieza y se corta una sola vez. Se pueden quitar con «Incluir partes tenues o de línea fina».
 
+El 22/12/2026 se probó con 97 imágenes de trabajos ya hechos, contra el vector final de cada uno: 32 salen bien (en 21 se compararon los metros, con menos de 4 % de diferencia), 27 con diferencias y 38 son fotos.
+
+- **Aviso «No cotices todavía»**: la imagen parece una foto con fondo, sombras u objetos, que también se cuentan en los metros. Hay que limpiarla antes.
+- **Aviso de imagen muy chica**: menos de 800 px de lado mayor.
+- **Lo que todavía no hace**: separar en piezas los colores que se tocan, y ver un nombre blanco sobre fondo blanco.
+
 ### Mejorar la foto con ChatGPT
 
 **Sin costo extra**, con el ChatGPT de cada uno: descargar la foto (se copian las indicaciones), pegarlas en ChatGPT y subir la imagen que devuelve. El vector se dibuja sobre la foto original para ver si algo cambió, y avisa si la proporción se movió más de 3 %. «Recordar para todos los trabajos» suma la corrección a las indicaciones siguientes, también en el celular (se guarda con las tarifas; solo supervisor y dueño).
