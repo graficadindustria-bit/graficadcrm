@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Calculator, Camera, Check, Copy, FileDown, FileUp, ImagePlus, MessageSquare, Plus, Send, Trash2, X } from 'lucide-react';
+import { Calculator, Camera, Check, Copy, FileDown, FileUp, ImagePlus, MessageSquare, Plus, Send, Smartphone, Trash2, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { fetchBackend } from '../../lib/backend';
 import { useAuth } from '../../lib/AuthContext';
@@ -16,6 +16,8 @@ import { nombreArchivoPdf, pdfCotizacion } from './pdfCotizacion';
 import { MEDIDAS_HOJA, acomodarPiezas, recomendarLamina } from './plancha';
 import { EXTENSIONES_CORTE, NOMBRE_UNIDAD, leerArchivoCorte } from './archivoCorte';
 import VistaPlancha from './VistaPlancha';
+import ConectarCelular from './ConectarCelular';
+import DetalleCelular from './DetalleCelular';
 import TallerImagen, { type FotoLista } from './TallerImagen';
 
 
@@ -105,6 +107,8 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
   const [fotoCliente, setFotoCliente] = useState<{ itemId: string; archivo: File } | null>(null);
   const [lineas, setLineas] = useState<{ id: string; nombre: string; numero: string | null; estado: string }[]>([]);
   const [lineaEnvio, setLineaEnvio] = useState('');
+  const [conectando, setConectando] = useState(false);
+  const [verCelular, setVerCelular] = useState<Cotizacion | null>(null);
 
   const conversacion = conversaciones.find((c) => c.id === conversacionId) || null;
 
@@ -224,6 +228,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
   };
 
   const abrir = (c: Cotizacion) => {
+    if (c.datos.celular) return setVerCelular(c);
     setEditando(c);
     setConversacionId(c.conversacion_id || '');
     setCliente(c.cliente);
@@ -368,7 +373,12 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
       <EncabezadoPagina
         titulo="Cotizador"
         subtitulo="Un formulario, dos documentos: la cotización para el cliente y la orden de corte para el taller."
-        accion={<Boton variante="secundario" icono={Plus} onClick={nueva}>Nueva cotización</Boton>}
+        accion={
+          <div className="flex gap-2 flex-wrap">
+            <Boton variante="fantasma" icono={Smartphone} onClick={() => setConectando(true)}>Conectar celular</Boton>
+            <Boton variante="secundario" icono={Plus} onClick={nueva}>Nueva cotización</Boton>
+          </div>
+        }
       />
 
       {(sinInstalar || tarifasSinInstalar) && (
@@ -664,6 +674,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[13.5px] font-semibold" style={{ color: TEXTO_PRIMARIO }}>{numeroCotizacion(c.numero)} · {c.cliente}</span>
                   <Chip color={ESTADO[c.estado].color}>{ESTADO[c.estado].texto}</Chip>
+                  {c.datos.celular && <span className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>Celular · {c.datos.celular.numero}</span>}
                 </div>
                 <div className="text-[12px] tabular-nums" style={{ color: TEXTO_SECUNDARIO }}>{formatoBs(Number(c.total))} · {new Date(c.creado_en).toLocaleDateString('es-BO', { day: 'numeric', month: 'short' })}</div>
               </button>
@@ -679,6 +690,8 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
         )}
       </div>
       </div>
+      {conectando && <ConectarCelular onCerrar={() => setConectando(false)} />}
+      {verCelular?.datos.celular && <DetalleCelular numero={numeroCotizacion(verCelular.numero)} cliente={verCelular.cliente} telefono={verCelular.contacto_telefono} datos={verCelular.datos.celular} onCerrar={() => setVerCelular(null)} onCopiar={(texto) => copiar(texto, toast, 'Orden de corte')} />}
       {fotoCliente && <TallerImagen archivo={fotoCliente.archivo} onCerrar={() => setFotoCliente(null)} onUsar={(r) => usarFoto(fotoCliente.itemId, r)} />}
     </div>
   );
