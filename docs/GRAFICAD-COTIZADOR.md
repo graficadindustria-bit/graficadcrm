@@ -70,3 +70,13 @@ Formatos: DXF de texto (el que importa RDWorks), SVG o PLT, exportados desde Cor
 4. **Usar en la cotización** genera el DXF y lo carga igual que un archivo de corte (metros, minutos, piezas y lámina). La foto mejorada queda como imagen de referencia.
 
 Los minutos de grabado son una estimación a 100 mm/s con pasadas cada 0,1 mm, hasta confirmarlo en la máquina. El vectorizador (`imagenVector.js`) es el mismo de la app Cotizador (`graficad-web/cotizador/imagen.js`).
+
+## Enlace con el cotizador del celular
+
+El cotizador del celular vive en `graficad-web/cotizador`. Para unirlo al CRM: **Cotizador → Conectar celular**, copiar el enlace, abrirlo en el teléfono y entrar con el usuario del CRM.
+
+- Las cotizaciones se guardan primero en el teléfono y suben a `graficad_cotizaciones` cuando hay internet, con `datos.celular`. No hace falta tocar la base.
+- Acá se ven con la marca «Celular» y su número original. No se editan; se corrigen en el teléfono.
+- «Pagó anticipo» y «Rechazada» vuelven al teléfono. Si los dos cambiaron el estado, vale el del CRM.
+- El enlace lleva la dirección y la clave pública de Supabase, que ya están en la página del CRM. Los permisos los hace cumplir la base.
+- Todavía no suben las imágenes adjuntas.

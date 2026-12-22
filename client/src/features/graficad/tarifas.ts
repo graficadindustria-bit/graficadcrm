@@ -133,6 +133,25 @@ export interface DatosCotizacion {
   notas: string;
   /** Términos y condiciones del PDF. Vacío: los de "Catálogo y tarifas". */
   terminos?: string;
+  /** Solo en las que llegan del cotizador del celular: ya vienen calculadas y acá no se editan. */
+  celular?: CotizacionCelular;
+}
+
+/** Lo que manda graficad-web/cotizador/crm.js. Si se cambia uno, cambiar el otro. */
+export interface CotizacionCelular {
+  /** Número que vio el cliente en el PDF hecho con el celular. */
+  numero: string;
+  fecha: string;
+  trabajo: string;
+  nit: string;
+  nota: string;
+  subtotal: number;
+  descuento: number;
+  recargo: number;
+  recargoNombre: string;
+  factura_bs: number;
+  total: number;
+  lineas: { desc: string; det: string; taller: string; total: number }[];
 }
 
 export const LAMINAS: Record<Lamina, { nombre: string; medida: string }> = {
