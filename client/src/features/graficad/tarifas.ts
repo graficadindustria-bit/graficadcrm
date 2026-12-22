@@ -46,6 +46,8 @@ export interface Tarifas {
   // Línea de WhatsApp desde la que salen las cotizaciones (la corporativa).
   // Vacía: sale por la línea del chat del cliente.
   lineaCotizaciones?: string | null;
+  // Correcciones del taller que se suman a las indicaciones para mejorar fotos.
+  reglasImagen?: string[];
   // Datos del PDF de la cotización (cabecera y pie).
   pdf?: Partial<DatosPdf>;
   materiales: Material[];

@@ -23,7 +23,8 @@ export interface Vector {
 export interface Resultado {
   mejorada: HTMLCanvasElement;
   dpi: number | null;
-  bn: { umbral: number; invertida: boolean };
+  /** tenues: partes muy claras o de línea fina que se agregaron al diseño. */
+  bn: { umbral: number; invertida: boolean; tenues: number };
   vector: Vector;
 }
 
@@ -34,6 +35,8 @@ export interface OpcionesVector {
   /** null = automático según el fondo. */
   invertir?: boolean | null;
   suave?: number;
+  /** false = no buscar partes tenues. */
+  tenues?: boolean;
 }
 
 export const Imagen: {
@@ -41,6 +44,8 @@ export const Imagen: {
   /** Esquinas en píxeles: arriba izquierda, arriba derecha, abajo derecha, abajo izquierda. */
   enderezar(foto: HTMLCanvasElement, esquinas: Esquina[]): HTMLCanvasElement;
   procesar(foto: HTMLCanvasElement, op: OpcionesVector): Promise<Resultado>;
+  /** Alinea el vector con otra versión de la imagen. Devuelve cuánto cambió la proporción (0 = igual). */
+  ubicarSobre(foto: HTMLCanvasElement, v: Vector, op?: Pick<OpcionesVector, 'tenues'>): Promise<number>;
   dxf(v: Vector): string;
   superponer(foto: HTMLCanvasElement, v: Vector, max?: number): HTMLCanvasElement;
 };

@@ -91,7 +91,7 @@ interface CotizadorProps {
 export default function Cotizador({ conversaciones, conversacionInicial, onAbrirChat }: CotizadorProps) {
   const { usuario } = useAuth();
   const toast = useToast();
-  const { tarifas, sinInstalar: tarifasSinInstalar, cargando } = useTarifas();
+  const { tarifas, sinInstalar: tarifasSinInstalar, cargando, guardar: guardarTarifas } = useTarifas();
   const etapas = useEtapasVenta(usuario?.empresa_id);
 
   const [lista, setLista] = useState<Cotizacion[]>([]);
@@ -692,7 +692,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
       </div>
       {conectando && <ConectarCelular onCerrar={() => setConectando(false)} />}
       {verCelular?.datos.celular && <DetalleCelular numero={numeroCotizacion(verCelular.numero)} cliente={verCelular.cliente} telefono={verCelular.contacto_telefono} datos={verCelular.datos.celular} onCerrar={() => setVerCelular(null)} onCopiar={(texto) => copiar(texto, toast, 'Orden de corte')} />}
-      {fotoCliente && <TallerImagen archivo={fotoCliente.archivo} onCerrar={() => setFotoCliente(null)} onUsar={(r) => usarFoto(fotoCliente.itemId, r)} />}
+      {fotoCliente && <TallerImagen archivo={fotoCliente.archivo} reglas={tarifas.reglasImagen ?? []} onRecordar={(nota) => guardarTarifas({ ...tarifas, reglasImagen: [...(tarifas.reglasImagen ?? []).filter((r) => r !== nota), nota].slice(-40) })} onCerrar={() => setFotoCliente(null)} onUsar={(r) => usarFoto(fotoCliente.itemId, r)} />}
     </div>
   );
 }

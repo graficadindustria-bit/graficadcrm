@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { AMBER, TEXTO_PRIMARIO, TEXTO_SECUNDARIO } from '../../lib/tema';
 import { Boton } from '../../components/ui';
+import { llamarBackend } from '../../lib/backend';
 import { formatoNumero } from './tarifas';
+import { indicacionesChatGPT } from './indicacionesImagen';
 import { Imagen, type Esquina, type Resultado } from './imagenVector.js';
 
 // Taller de imagen: de la foto del cliente sale un DXF medido. Se pone de
@@ -31,6 +33,27 @@ const TRABAJOS: Record<Trabajo, string> = {
 const ESQUINAS = ['arriba a la izquierda', 'arriba a la derecha', 'abajo a la derecha', 'abajo a la izquierda'];
 const MAX_REFERENCIA = 1600; // px, lado mayor de la imagen que va al PDF
 
+// Lo que Claude encontró al comparar la imagen mejorada con la original.
+interface Revision { fiel: boolean; diferencias: string[]; dudas: string[]; textos: string[]; trabajo: Trabajo; motivo: string }
+
+const MAX_IA = 1536; // px, lado mayor de la foto que se manda a la IA
+function escalar(c: HTMLCanvasElement, w: number, h: number) {
+  const r = document.createElement('canvas');
+  r.width = Math.round(w);
+  r.height = Math.round(h);
+  const g = r.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, r.width, r.height);
+  g.drawImage(c, 0, 0, r.width, r.height);
+  return r;
+}
+async function pedirIA<T>(ruta: string, datos: unknown): Promise<T> {
+  let r;
+  try { r = await llamarBackend(`/ia/imagen/${ruta}`, datos); } catch { throw new Error('No hay conexión con el servidor.'); }
+  if (!r.ok) throw new Error(r.error || 'La IA no respondió.');
+  return r.data as T;
+}
+
 const respiro = () => new Promise((r) => setTimeout(r, 30));
 
 async function aJpg(c: HTMLCanvasElement, nombre: string): Promise<File> {
@@ -44,8 +67,12 @@ async function aJpg(c: HTMLCanvasElement, nombre: string): Promise<File> {
   return new File([blob], nombre, { type: 'image/jpeg' });
 }
 
-export default function TallerImagen({ archivo, onUsar, onCerrar }: {
+export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCerrar }: {
   archivo: File;
+  /** Correcciones del taller que ya se guardaron. */
+  reglas: string[];
+  /** Guarda una corrección para todos los trabajos. Devuelve el error, si hubo. */
+  onRecordar: (nota: string) => Promise<string | null>;
   onUsar: (r: FotoLista) => Promise<void>;
   onCerrar: () => void;
 }) {
@@ -58,8 +85,16 @@ export default function TallerImagen({ archivo, onUsar, onCerrar }: {
   const [anchoCm, setAnchoCm] = useState('');
   const [umbral, setUmbral] = useState<number | null>(null);
   const [invertir, setInvertir] = useState<boolean | null>(null);
+  const [tenues, setTenues] = useState(true);
   const [trabajo, setTrabajo] = useState<Trabajo>('calado');
-  const [ocupado, setOcupado] = useState<'' | 'vector' | 'usar'>('');
+  const [ocupado, setOcupado] = useState<'' | 'vector' | 'usar' | 'chatgpt' | 'claude' | 'nota'>('');
+  const [conIA, setConIA] = useState<HTMLCanvasElement | null>(null); // la que devolvió ChatGPT
+  const [deforma, setDeforma] = useState(0); // cuánto cambió la proporción respecto de la foto
+  const [pasos, setPasos] = useState(false); // ya se copiaron las indicaciones
+  const [revision, setRevision] = useState<Revision | null>(null);
+  const [iaLista, setIaLista] = useState(false);
+  const [pedido, setPedido] = useState('');
+  const [notaGuardada, setNotaGuardada] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -72,10 +107,18 @@ export default function TallerImagen({ archivo, onUsar, onCerrar }: {
     return () => { vigente = false; };
   }, [archivo]);
 
+  // Sin las claves en el servidor, los botones de IA no aparecen.
+  useEffect(() => {
+    let vigente = true;
+    llamarBackend('/ia/imagen/estado', null, 'GET').then((r) => { if (vigente && r.ok) setIaLista(!!r.data.chatgpt); }).catch(() => {});
+    return () => { vigente = false; };
+  }, []);
+
   // Vista: la foto, las esquinas que se van marcando, o el vector sobre la foto.
   useEffect(() => {
     const c = lienzo.current;
-    const base = esquinas ? original : foto;
+    // Con IA, el vector se dibuja sobre la foto del cliente: así se ve si algo cambió.
+    const base = esquinas ? original : verFoto && conIA ? conIA : foto;
     if (!c || !base) return;
     const vista = res && !esquinas && !verFoto ? Imagen.superponer(base, res.vector, 1400) : base;
     const k = Math.min(1, 1400 / Math.max(vista.width, vista.height));
@@ -89,27 +132,36 @@ export default function TallerImagen({ archivo, onUsar, onCerrar }: {
       g.arc(x * k, y * k, c.width / 90, 0, 2 * Math.PI);
       g.fill();
     });
-  }, [original, foto, esquinas, res, verFoto]);
+  }, [original, foto, esquinas, res, verFoto, conIA]);
+
+  const cambiarFoto = (c: HTMLCanvasElement | null) => {
+    setFoto(c);
+    setConIA(null);
+    setRevision(null);
+    setRes(null);
+  };
 
   const marcar = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!esquinas || !original) return;
     const r = e.currentTarget.getBoundingClientRect();
     const nuevas: Esquina[] = [...esquinas, [((e.clientX - r.left) / r.width) * original.width, ((e.clientY - r.top) / r.height) * original.height]];
     if (nuevas.length < 4) return setEsquinas(nuevas);
-    setFoto(Imagen.enderezar(original, nuevas));
+    cambiarFoto(Imagen.enderezar(original, nuevas));
     setEsquinas(null);
     setRes(null);
   };
 
   const ancho = Number(anchoCm.replace(',', '.'));
-  const vectorizar = async () => {
+  const vectorizar = async (mejorada = conIA) => {
     if (!foto) return;
     if (!(ancho > 0)) return setError('Falta el ancho real del diseño, en cm.');
     setError('');
     setOcupado('vector');
     await respiro();
     try {
-      setRes(await Imagen.procesar(foto, { anchoMM: ancho * 10, umbral, invertir }));
+      const r = await Imagen.procesar(mejorada ?? foto, { anchoMM: ancho * 10, umbral, invertir, tenues });
+      setDeforma(mejorada ? await Imagen.ubicarSobre(foto, r.vector, { tenues }) : 0);
+      setRes(r);
       setVerFoto(false);
     } catch (e) {
       setRes(null);
@@ -117,6 +169,72 @@ export default function TallerImagen({ archivo, onUsar, onCerrar }: {
     } finally {
       setOcupado('');
     }
+  };
+
+  // ChatGPT mejora, Claude revisa y el programa de siempre traza y mide.
+  const conInteligencia = async () => {
+    if (!foto) return;
+    if (!(ancho > 0)) return setError('Falta el ancho real del diseño, en cm.');
+    setError('');
+    setRes(null);
+    setRevision(null);
+    setNotaGuardada(false);
+    setOcupado('chatgpt');
+    try {
+      const k = Math.min(1, MAX_IA / Math.max(foto.width, foto.height));
+      const original = escalar(foto, foto.width * k, foto.height * k).toDataURL('image/jpeg', 0.92);
+      const { imagen } = await pedirIA<{ imagen: string }>('mejorar', { imagen: original, ancho: foto.width, alto: foto.height, nota: pedido });
+      const mejorada = await Imagen.abrir(imagen);
+      setConIA(mejorada);
+      setOcupado('claude');
+      let aviso = '';
+      try {
+        const r = await pedirIA<Revision>('revisar', { original, mejorada: imagen });
+        setRevision(r);
+        setTrabajo(r.trabajo);
+      } catch (e) { aviso = `Sin revisión de Claude: ${(e as Error).message} Compará vos la imagen con la original.`; }
+      await vectorizar(mejorada);
+      if (aviso) setError(aviso);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo mejorar con IA.');
+    } finally {
+      setOcupado('');
+    }
+  };
+
+  // Con el ChatGPT del usuario, sin costo extra: sale la foto con las
+  // indicaciones copiadas y vuelve la imagen mejorada.
+  const llevarAChatGPT = async () => {
+    if (!foto) return;
+    setError('');
+    const a = document.createElement('a');
+    a.href = foto.toDataURL('image/png');
+    a.download = `${archivo.name.replace(/\.[^.]+$/, '')}_para_chatgpt.png`;
+    a.click();
+    setPasos(true);
+    try { await navigator.clipboard.writeText(indicacionesChatGPT(pedido, reglas)); } catch { setError('No se pudieron copiar las indicaciones. Copialas del recuadro.'); }
+  };
+  const traerMejorada = async (f: File | undefined) => {
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    try {
+      const c = await Imagen.abrir(url);
+      setConIA(c);
+      setRevision(null);
+      setRes(null);
+      setPasos(false);
+      setError('');
+      if (ancho > 0) await vectorizar(c);
+    } catch { setError('No se pudo abrir esa imagen. Probá con un JPG o PNG.'); } finally { URL.revokeObjectURL(url); }
+  };
+
+  const recordar = async () => {
+    setOcupado('nota');
+    setError('');
+    try {
+      const fallo = await onRecordar(pedido.replace(/\s+/g, ' ').trim());
+      if (fallo) setError(fallo); else setNotaGuardada(true);
+    } finally { setOcupado(''); }
   };
 
   const v = res?.vector;
@@ -169,8 +287,30 @@ export default function TallerImagen({ archivo, onUsar, onCerrar }: {
                 <input inputMode="decimal" value={anchoCm} onChange={(e) => cambiar(() => setAnchoCm(e.target.value))} placeholder="Ej. 60" className="rounded-lg px-2.5 py-1.5 text-[14px]" style={{ ...borde, width: 130 }} />
               </label>
               <Boton tamano="sm" onClick={() => setEsquinas([])} disabled={!original || !!ocupado}>Poner de frente</Boton>
-              {foto !== original && <Boton tamano="sm" variante="fantasma" onClick={() => cambiar(() => setFoto(original))}>Volver a la foto original</Boton>}
-              <Boton tamano="sm" variante="primario" onClick={vectorizar} disabled={!foto || !!ocupado}>{ocupado === 'vector' ? 'Trabajando…' : 'Mejorar y vectorizar'}</Boton>
+              {foto !== original && <Boton tamano="sm" variante="fantasma" onClick={() => cambiarFoto(original)}>Volver a la foto original</Boton>}
+              <Boton tamano="sm" variante="primario" onClick={() => vectorizar()} disabled={!foto || !!ocupado}>{ocupado === 'vector' ? 'Trabajando…' : 'Mejorar y vectorizar'}</Boton>
+            </div>
+            <div className="rounded-lg px-3 py-2.5 flex flex-col gap-2 text-[12.5px]" style={{ backgroundColor: 'var(--surface-2)' }}>
+              <span><b style={{ color: TEXTO_PRIMARIO }}>¿Foto borrosa?</b> Mejorala con tu ChatGPT, sin costo extra.</span>
+              <label className="flex flex-col gap-1">
+                Algo que ChatGPT deba saber (opcional)
+                <input value={pedido} maxLength={300} onChange={(e) => { setPedido(e.target.value); setNotaGuardada(false); }} placeholder="Ej. La letra G lleva la barra recta" className="rounded-lg px-2.5 py-1.5 text-[14px]" style={borde} />
+              </label>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Boton tamano="sm" onClick={llevarAChatGPT} disabled={!foto || !!ocupado}>1. Descargar foto y copiar indicaciones</Boton>
+                <a href="https://chatgpt.com/" target="_blank" rel="noreferrer" className="underline px-1" style={{ color: TEXTO_PRIMARIO }}>2. Abrir ChatGPT</a>
+                <label className="rounded-lg px-2.5 py-1.5 cursor-pointer font-medium" style={borde}>
+                  3. Subir la imagen mejorada
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={!!ocupado} onChange={(e) => { traerMejorada(e.target.files?.[0]); e.target.value = ''; }} />
+                </label>
+                {pedido.trim().length >= 3 && <Boton tamano="sm" variante="fantasma" onClick={recordar} disabled={notaGuardada || !!ocupado}>{notaGuardada ? 'Guardada' : 'Recordar para todos los trabajos'}</Boton>}
+              </div>
+              {pasos && <span>En ChatGPT: adjuntá la foto descargada, pegá las indicaciones y descargá la imagen que te devuelva.</span>}
+              {pasos && error && <textarea readOnly rows={5} value={indicacionesChatGPT(pedido, reglas)} aria-label="Indicaciones para ChatGPT" className="rounded-lg px-2.5 py-1.5" style={borde} />}
+              {conIA && <span className="flex items-center gap-2 flex-wrap" style={{ color: TEXTO_PRIMARIO }}>Usando la imagen mejorada. <Boton tamano="sm" variante="fantasma" onClick={() => cambiarFoto(foto)} disabled={!!ocupado}>Quitarla</Boton></span>}
+              {iaLista && <Boton tamano="sm" onClick={conInteligencia} disabled={!foto || !!ocupado}>
+                {ocupado === 'chatgpt' ? 'ChatGPT mejora la imagen…' : ocupado === 'claude' ? 'Claude la compara…' : 'Hacerlo automático (con costo)'}
+              </Boton>}
             </div>
             <details className="text-[12.5px]">
               <summary className="cursor-pointer">Si el contorno no sigue bien el diseño</summary>
@@ -183,17 +323,31 @@ export default function TallerImagen({ archivo, onUsar, onCerrar }: {
                   <input type="checkbox" checked={invertir ?? res?.bn.invertida ?? false} onChange={(e) => cambiar(() => setInvertir(e.target.checked))} />
                   Diseño claro sobre fondo oscuro
                 </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={tenues} onChange={(e) => cambiar(() => setTenues(e.target.checked))} />
+                  Incluir partes tenues o de línea fina
+                </label>
                 <span>Después apretá otra vez «Mejorar y vectorizar».</span>
               </div>
             </details>
           </>
         )}
 
+        {revision && !esquinas && (
+          <div className="rounded-lg px-3 py-2 text-[13px] flex flex-col gap-1" style={{ border: `1px solid ${revision.fiel && !revision.dudas.length ? 'var(--line-2)' : AMBER}` }}>
+            <b style={{ color: TEXTO_PRIMARIO }}>{revision.fiel ? 'Claude: conserva el diseño original.' : 'Claude: el diseño cambió. Revisá antes de usar.'}</b>
+            {revision.diferencias.map((d, i) => <span key={`d${i}`}>Cambió: {d}</span>)}
+            {revision.dudas.map((d, i) => <span key={`q${i}`}>Preguntá al cliente: {d}</span>)}
+            {revision.textos.length > 0 && <span>Texto leído: {revision.textos.join(' · ')}</span>}
+            <span>Sugiere «{TRABAJOS[revision.trabajo]}»: {revision.motivo}</span>
+          </div>
+        )}
+
         {v && !esquinas && (
           <div className="flex flex-col gap-2 text-[13px]">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span>La línea roja es el vector: revisá que siga el diseño.</span>
-              <Boton tamano="sm" variante="fantasma" onClick={() => setVerFoto((x) => !x)}>{verFoto ? 'Ver el vector' : 'Ver solo la foto'}</Boton>
+              <Boton tamano="sm" variante="fantasma" onClick={() => setVerFoto((x) => !x)}>{verFoto ? 'Ver el vector' : conIA ? 'Ver la imagen mejorada' : 'Ver solo la foto'}</Boton>
             </div>
             <div role="group" aria-label="Qué se hace con el diseño" className="flex gap-2 flex-wrap">
               {(Object.keys(TRABAJOS) as Trabajo[]).map((t) => (
@@ -205,6 +359,8 @@ export default function TallerImagen({ archivo, onUsar, onCerrar }: {
               {corteM > 0 && <> · <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(corteM)} m</b> de corte · {v.exterior.n} pieza{v.exterior.n === 1 ? '' : 's'}</>}
               {grabadoMin > 0 && <> · ≈ <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(grabadoMin, 1)} min</b> de grabado (estimado a {VELOCIDAD_GRABADO} mm/s)</>}
               {trabajo === 'calado' && v.islas.n > 0 && <div style={{ color: AMBER }}>{v.islas.n} pieza{v.islas.n === 1 ? ' queda' : 's quedan'} suelta{v.islas.n === 1 ? '' : 's'} dentro de un hueco.</div>}
+              {res.bn.tenues > 0 && <div style={{ color: AMBER }}>{res.bn.tenues === 1 ? 'Se incluyó 1 parte tenue' : `Se incluyeron ${res.bn.tenues} partes tenues`} del diseño. Si no va, desmarcala en «Si el contorno no sigue bien el diseño».</div>}
+              {Math.abs(deforma) > 0.03 && <div style={{ color: AMBER }}>La imagen mejorada no tiene la misma proporción que la foto ({formatoNumero(Math.abs(deforma) * 100, 0)} % de diferencia). Revisá que ChatGPT no haya deformado o cortado el diseño.</div>}
               {v.detalleMin > 0 && <div style={{ color: AMBER }}>{v.detalleMin} detalle{v.detalleMin === 1 ? '' : 's'} de menos de 1 mm: el láser los puede perder.</div>}
             </div>
             <Boton variante="primario" onClick={usar} disabled={!!ocupado}>{ocupado === 'usar' ? 'Guardando…' : 'Usar en la cotización'}</Boton>

@@ -158,7 +158,70 @@ export const Imagen = (() => {
     }
     return { lab, tam, toca };
   }
-  // op: { umbral (0-255 o null = automático), invertir, rellenar (todo en negro: silueta), motasMM, anchoMM }
+  // Partes tenues: líneas finas o colores muy claros que el umbral general toma por fondo.
+  // Solo con fondo liso, y solo formas nítidas, separadas del resto y que no tocan el borde (una sombra es difusa).
+  // Las agrega a la máscara `m`. Devuelve { n, zona, dif, alto }: cuántas, dónde, el contraste y su máximo cercano.
+  function partesTenues(L, m, w, h, inv, motaPx) {
+    const n = w * h, nada = { n: 0 };
+    const hist = new Uint32Array(256); let papel = 0;
+    for (let i = 0; i < n; i++) if (!m[i]) { hist[Math.min(255, L[i] | 0)]++; papel++; }
+    let fondo = 0; for (let t = 1; t < 256; t++) if (hist[t] > hist[fondo]) fondo = t;
+    const dif = new Float32Array(n); for (let i = 0; i < n; i++) dif[i] = inv ? L[i] - fondo : fondo - L[i];
+    // ruido del fondo: contraste que no supera el 95 % del papel, lejos de la tinta (cerca está el borrón de la foto)
+    const lejos = new Float32Array(n); for (let i = 0; i < n; i++) lejos[i] = m[i];
+    const halo = gauss(lejos, w, h, Math.max(2, Math.round(Math.max(w, h) / 150)));
+    const hd = new Uint32Array(256); papel = 0; for (let i = 0; i < n; i++) if (halo[i] < 1e-4) { hd[Math.min(255, Math.abs(dif[i]) | 0)]++; papel++; }
+    if (!papel) return nada;
+    let ruido = 0, ac = 0; for (let t = 0; t < 256; t++) { ac += hd[t]; if (ac >= papel * 0.95) { ruido = t; break; } }
+    if (ruido > 12) return nada;
+    const t = Math.max(5, ruido * 1.5), f = new Uint8Array(n); for (let i = 0; i < n; i++) f[i] = m[i] || dif[i] > t ? 1 : 0;
+    const cc = componentes(f, w, h, 1), N = cc.tam.length;
+    const tinta = new Uint8Array(N), pico = new Float32Array(N), x0 = new Int32Array(N).fill(w), x1 = new Int32Array(N), y0 = new Int32Array(N).fill(h), y1 = new Int32Array(N);
+    for (let i = 0; i < n; i++) {
+      const id = cc.lab[i]; if (id < 0) continue;
+      if (m[i]) tinta[id] = 1; if (dif[i] > pico[id]) pico[id] = dif[i];
+      const x = i % w, y = (i / w) | 0; if (x < x0[id]) x0[id] = x; if (x > x1[id]) x1[id] = x; if (y < y0[id]) y0[id] = y; if (y > y1[id]) y1[id] = y;
+    }
+    const minLado = Math.max(w, h) * 0.025, R = Math.max(3, Math.round(Math.max(w, h) / 400)), zona = new Uint8Array(n), alto = new Float32Array(n); let total = 0;
+    for (let id = 0; id < N; id++) {
+      const an = x1[id] - x0[id] + 1, al = y1[id] - y0[id] + 1;
+      if (tinta[id] || cc.toca[id] || cc.tam[id] < motaPx || Math.max(an, al) < minLado || pico[id] < t * 1.6) continue;
+      // nitidez: desde el borde, el contraste sube a la mitad del pico en pocos píxeles
+      let borde = 0, nitido = 0;
+      for (let y = y0[id]; y <= y1[id]; y++) for (let x = x0[id]; x <= x1[id]; x++) {
+        const i = y * w + x; if (cc.lab[i] !== id || (cc.lab[i - 1] === id && cc.lab[i + 1] === id && cc.lab[i - w] === id && cc.lab[i + w] === id)) continue;
+        borde++; let max = 0;
+        for (let k = -R; k <= R; k++) { const a = x + k, b = y + k; if (a >= 0 && a < w && cc.lab[y * w + a] === id) max = Math.max(max, dif[y * w + a]); if (b >= 0 && b < h && cc.lab[b * w + x] === id) max = Math.max(max, dif[b * w + x]); }
+        if (max > pico[id] * 0.4) nitido++;
+      }
+      if (nitido < borde * 0.6) continue;
+      // El borde va a media altura del contraste de cada tramo: queda pegado al trazo aunque la línea sea despareja.
+      const W = an + 2, H = al + 2, tope = new Float32Array(W * H), idx = (j) => ((j / W | 0) - 1 + y0[id]) * w + (j % W) - 1 + x0[id];
+      for (let j = 0; j < W * H; j++) {
+        const X = (j % W) - 1 + x0[id], Y = (j / W | 0) - 1 + y0[id]; let max = 0;
+        for (let b = Math.max(0, Y - R); b <= Math.min(h - 1, Y + R); b++) for (let a = Math.max(0, X - R); a <= Math.min(w - 1, X + R); a++) { const q = b * w + a; if (cc.lab[q] === id && dif[q] > max) max = dif[q]; }
+        tope[j] = max;
+      }
+      const probar = (fr) => {
+        const loc = new Uint8Array(W * H); let area = 0, otra = 0, hueco = 0;
+        for (let j = 0; j < W * H; j++) if (tope[j] && dif[idx(j)] >= tope[j] * fr) { loc[j] = 1; area++; }
+        const ch = componentes(loc, W, H, 0), dentro = (j) => !loc[j] && !ch.toca[ch.lab[j]];
+        for (let j = 0; j < W * H; j++) if (dentro(j)) { hueco++; const q = idx(j); if (f[q] && cc.lab[q] !== id) otra++; }
+        return { fr, loc, dentro, llenar: hueco > area * 2.5 && otra <= Math.max(motaPx, hueco * 0.02) }; // con otra forma adentro es un marco: queda como línea
+      };
+      // Contorno dibujado con línea fina y vacío por dentro: es una pieza. Se corta una vez por afuera, no dos (una por cada lado de la línea).
+      // Si a media altura la línea queda cortada en algún tramo débil, se baja un poco hasta que cierre.
+      let r = null; for (const fr of [0.5, 0.35, 0.22]) { const q = probar(fr); if (!r || q.llenar) r = q; if (q.llenar) break; }
+      for (let j = 0; j < W * H; j++) {
+        if (!tope[j] && !(r.llenar && r.dentro(j))) continue;
+        const q = idx(j); alto[q] = tope[j] * 2 * r.fr;
+        zona[q] = r.llenar && r.dentro(j) ? 2 : 1; if (r.loc[j] || zona[q] === 2) m[q] = 1;
+      }
+      total++;
+    }
+    return { n: total, zona, dif, alto };
+  }
+  // op: { tenues (false = no buscar partes tenues), umbral (0-255 o null = automático), invertir, rellenar (todo en negro: silueta), motasMM, anchoMM }
   async function blancoNegro(src, op = {}) {
     const k = Math.min(1, MAX_TRABAJO / Math.max(src.width, src.height));
     const w = Math.round(src.width * k), h = Math.round(src.height * k);
@@ -180,6 +243,8 @@ export const Imagen = (() => {
     // limpiar motas de tinta y huecos chicos (polvo, ruido, compresión)
     const mmPx = op.anchoMM > 0 ? op.anchoMM / w : null;
     const motaPx = Math.max(4, mmPx ? Math.round(((op.motasMM ?? 0.8) / mmPx) ** 2) : Math.round(n * 0.00002));
+    // con el umbral puesto a mano manda la persona
+    const ten = op.tenues === false || op.umbral != null ? { n: 0 } : partesTenues(L, m, w, h, inv, motaPx);
     let cc = componentes(m, w, h, 1);
     for (let i = 0; i < n; i++) if (m[i] && cc.tam[cc.lab[i]] < motaPx) m[i] = 0;
     cc = componentes(m, w, h, 0);
@@ -188,11 +253,12 @@ export const Imagen = (() => {
     // donde la limpieza cambió algo, manda la máscara limpia
     const campo = new Float32Array(n), sx = 1 / 48;
     for (let i = 0; i < n; i++) {
+      if (ten.n && ten.zona[i]) { const v = ten.zona[i] === 2 ? 1 : ten.dif[i] / Math.max(1, ten.alto[i]); campo[i] = v < 0 ? 0 : v > 1 ? 1 : v; continue; }
       if (m[i] !== crudo[i]) { campo[i] = m[i]; continue; }
       const v = 0.5 + (inv ? L[i] - u : u - L[i]) * sx;
       campo[i] = v < 0 ? 0 : v > 1 ? 1 : v;
     }
-    return { m, campo, w, h, umbral: u, invertida: inv, fondoOscuro, escala: src.width / w };
+    return { m, campo, w, h, umbral: u, tenues: ten.n, invertida: inv, fondoOscuro, escala: src.width / w };
   }
   function vistaMascara(bn) {
     const c = lienzo(bn.w, bn.h), g = ctx(c), id = g.createImageData(bn.w, bn.h), d = id.data;
@@ -550,5 +616,17 @@ export const Imagen = (() => {
     return { mejorada: mej.lienzo, dpi: mej.dpi, bn, vector: v };
   }
 
-  return { abrir, enderezar, mejorar, blancoNegro, vistaMascara, vectorizar, procesar, svg, dxf, superponer, png300 };
+  // Ubica el vector sobre OTRA versión de la imagen (la original del cliente), alineando el borde de la tinta.
+  // Devuelve cuánto cambió la proporción alto/ancho (0 = igual): si no es casi cero, el diseño se deformó.
+  async function ubicarSobre(foto, v, op) {
+    const bn = await blancoNegro(foto, op);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < bn.w * bn.h; i++) if (bn.m[i]) { const x = i % bn.w, y = (i / bn.w) | 0; if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+    if (x1 < x0) return 0;
+    const esc = foto.width / bn.w;
+    v.mmPorPxFoto = v.anchoMM / ((x1 - x0 + 1) * esc); v.origenFoto = [x0 * esc, y0 * esc];
+    return (v.altoMM / v.anchoMM) / ((y1 - y0 + 1) / (x1 - x0 + 1)) - 1;
+  }
+
+  return { abrir, enderezar, mejorar, blancoNegro, vistaMascara, vectorizar, procesar, ubicarSobre, svg, dxf, superponer, png300 };
 })();
