@@ -1,0 +1,554 @@
+/* Taller de imagen del Cotizador: de la foto del cliente a un vector medido.
+   Pasos: poner de frente (4 esquinas) → mejorar (300 dpi a la medida real) → blanco y negro →
+   vectorizar (rectas limpias y curvas Bézier suaves, nunca escalones de píxel) → medir en mm.
+   Sin librerías ni internet: todo corre en el navegador del teléfono. No depende del resto de la app,
+   así se puede usar igual en el CRM. */
+// Copia de graficad-web/cotizador/imagen.js: si se corrige uno, corregir el otro.
+
+export const Imagen = (() => {
+  const MAX_ENTRADA = 3000;   // px, lado mayor de la foto que se procesa
+  const MAX_MEJORADA = 4000;  // px, lado mayor de la imagen mejorada (memoria del teléfono)
+  const MAX_TRABAJO = 2400;   // px, lado mayor sobre el que se vectoriza
+
+  const lienzo = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+  const ctx = (c) => c.getContext("2d", { willReadFrequently: true });
+  const espera = () => new Promise((r) => setTimeout(r, 0));
+
+  /* ---------- abrir ---------- */
+  function abrir(src) {
+    return new Promise((ok, mal) => {
+      const im = new Image();
+      im.onload = () => {
+        const k = Math.min(1, MAX_ENTRADA / Math.max(im.naturalWidth, im.naturalHeight));
+        const c = lienzo(im.naturalWidth * k, im.naturalHeight * k), g = ctx(c);
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+        g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height);
+        ok(c);
+      };
+      im.onerror = () => mal(new Error("No se pudo abrir la imagen."));
+      im.src = src;
+    });
+  }
+
+  /* ---------- poner de frente (homografía de 4 esquinas) ---------- */
+  // Resuelve la matriz que lleva el rectángulo de salida al cuadrilátero de la foto.
+  function homografia(de, a) {
+    const A = [], b = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = de[i], [u, v] = a[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    }
+    for (let c = 0; c < 8; c++) { // Gauss con pivote
+      let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+      for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+    }
+    return b.map((v, i) => v / A[i][i]);
+  }
+  // pts: [sup-izq, sup-der, inf-der, inf-izq] en píxeles de la foto
+  function enderezar(src, pts) {
+    const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    let W = Math.max(d(pts[0], pts[1]), d(pts[3], pts[2])), H = Math.max(d(pts[0], pts[3]), d(pts[1], pts[2]));
+    const k = Math.min(1, MAX_ENTRADA / Math.max(W, H)); W = Math.round(W * k); H = Math.round(H * k);
+    const h = homografia([[0, 0], [W, 0], [W, H], [0, H]], pts);
+    const sw = src.width, sh = src.height, s = ctx(src).getImageData(0, 0, sw, sh).data;
+    const out = lienzo(W, H), og = ctx(out), od = og.createImageData(W, H), o = od.data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const den = h[6] * x + h[7] * y + 1, u = (h[0] * x + h[1] * y + h[2]) / den, v = (h[3] * x + h[4] * y + h[5]) / den;
+      const i = (y * W + x) * 4;
+      if (u < 0 || v < 0 || u > sw - 1 || v > sh - 1) { o[i] = o[i + 1] = o[i + 2] = 255; o[i + 3] = 255; continue; }
+      const x0 = u | 0, y0 = v | 0, x1 = Math.min(x0 + 1, sw - 1), y1 = Math.min(y0 + 1, sh - 1), fx = u - x0, fy = v - y0;
+      for (let c = 0; c < 3; c++) {
+        const a = s[(y0 * sw + x0) * 4 + c], bb = s[(y0 * sw + x1) * 4 + c], cc = s[(y1 * sw + x0) * 4 + c], dd = s[(y1 * sw + x1) * 4 + c];
+        o[i + c] = (a * (1 - fx) + bb * fx) * (1 - fy) + (cc * (1 - fx) + dd * fx) * fy;
+      }
+      o[i + 3] = 255;
+    }
+    og.putImageData(od, 0, 0);
+    return out;
+  }
+
+  /* ---------- mejorar ---------- */
+  // Desenfoque de caja separable sobre un canal (Float32), radio r. Tres pasadas ≈ gaussiano.
+  function cajaBlur(a, w, h, r) {
+    if (r < 1) return a;
+    const t = new Float32Array(a.length), n = 2 * r + 1;
+    for (let y = 0; y < h; y++) {
+      const f = y * w; let s = 0;
+      for (let x = -r; x <= r; x++) s += a[f + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) { t[f + x] = s / n; s += a[f + Math.min(w - 1, x + r + 1)] - a[f + Math.max(0, x - r)]; }
+    }
+    const o = new Float32Array(a.length);
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let y = -r; y <= r; y++) s += t[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) { o[y * w + x] = s / n; s += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x]; }
+    }
+    return o;
+  }
+  const gauss = (a, w, h, r) => cajaBlur(cajaBlur(cajaBlur(a, w, h, r), w, h, r), w, h, r);
+
+  // Mediana 3×3 por canal: quita el ruido y los bloques de compresión de WhatsApp sin borrar bordes.
+  function mediana(c) {
+    const w = c.width, h = c.height, g = ctx(c), id = g.getImageData(0, 0, w, h), s = id.data, o = new Uint8ClampedArray(s);
+    const v = new Array(9);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) for (let ch = 0; ch < 3; ch++) {
+      let k = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) v[k++] = s[((y + dy) * w + x + dx) * 4 + ch];
+      v.sort((a, b) => a - b); o[(y * w + x) * 4 + ch] = v[4];
+    }
+    id.data.set(o); g.putImageData(id, 0, 0); return c;
+  }
+
+  // anchoMM: medida real del diseño. Lleva la imagen a 300 dpi (o al máximo que aguanta el teléfono),
+  // limpia ruido, estira el contraste y afila bordes.
+  async function mejorar(src, anchoMM, dpi = 300) {
+    let c = lienzo(src.width, src.height); ctx(c).drawImage(src, 0, 0);
+    if (Math.max(c.width, c.height) <= 1600) mediana(c);
+    await espera();
+    const objetivo = anchoMM > 0 ? (anchoMM / 25.4) * dpi : Math.max(c.width, c.height) * 2;
+    let k = Math.min(8, Math.max(1, objetivo / c.width));
+    k = Math.min(k, MAX_MEJORADA / Math.max(c.width, c.height));
+    const W = Math.round(c.width * k), H = Math.round(c.height * k);
+    while (c.width * 2 <= W) { const n = lienzo(c.width * 2, c.height * 2), g = ctx(n); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, n.width, n.height); c = n; }
+    if (c.width !== W) { const n = lienzo(W, H), g = ctx(n); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, W, H); c = n; }
+    await espera();
+    // contraste (1 % – 99 %) y máscara de enfoque sobre la luminancia
+    const g = ctx(c), id = g.getImageData(0, 0, W, H), d = id.data, n = W * H, L = new Float32Array(n), hist = new Uint32Array(256);
+    for (let i = 0; i < n; i++) { const v = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; L[i] = v; hist[v | 0]++; }
+    let lo = 0, hi = 255, acc = 0;
+    for (let t = 0; t < 256; t++) { acc += hist[t]; if (acc > n * 0.01) { lo = t; break; } }
+    acc = 0; for (let t = 255; t >= 0; t--) { acc += hist[t]; if (acc > n * 0.01) { hi = t; break; } }
+    const esc = hi > lo + 20 ? 255 / (hi - lo) : 1, base = hi > lo + 20 ? lo : 0;
+    const r = Math.max(1, Math.round(k * 0.8)), B = gauss(L, W, H, r), fuerza = 0.8;
+    for (let i = 0; i < n; i++) {
+      const det = (L[i] - B[i]) * fuerza;
+      for (let ch = 0; ch < 3; ch++) d[i * 4 + ch] = (d[i * 4 + ch] - base) * esc + det;
+    }
+    g.putImageData(id, 0, 0);
+    return { lienzo: c, dpi: anchoMM > 0 ? Math.round(W / (anchoMM / 25.4)) : null };
+  }
+
+  /* ---------- blanco y negro ---------- */
+  function otsu(hist, n) {
+    let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+    let sB = 0, wB = 0, mejor = -1, u = 128;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t]; if (!wB) continue; const wF = n - wB; if (!wF) break;
+      sB += t * hist[t]; const v = wB * wF * (sB / wB - (sum - sB) / wF) ** 2;
+      if (v > mejor) { mejor = v; u = t; }
+    }
+    return u;
+  }
+  // Componentes conectados (4 vecinos) de valor `val`; devuelve etiquetas y tamaños.
+  function componentes(m, w, h, val) {
+    const lab = new Int32Array(w * h).fill(-1), tam = [], toca = [], pila = new Int32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      if (m[i] !== val || lab[i] >= 0) continue;
+      const id = tam.length; let n = 0, p = 0, borde = false; pila[p++] = i; lab[i] = id;
+      while (p) {
+        const j = pila[--p]; n++; const x = j % w, y = (j / w) | 0;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) borde = true;
+        if (x > 0 && m[j - 1] === val && lab[j - 1] < 0) { lab[j - 1] = id; pila[p++] = j - 1; }
+        if (x < w - 1 && m[j + 1] === val && lab[j + 1] < 0) { lab[j + 1] = id; pila[p++] = j + 1; }
+        if (y > 0 && m[j - w] === val && lab[j - w] < 0) { lab[j - w] = id; pila[p++] = j - w; }
+        if (y < h - 1 && m[j + w] === val && lab[j + w] < 0) { lab[j + w] = id; pila[p++] = j + w; }
+      }
+      tam.push(n); toca.push(borde);
+    }
+    return { lab, tam, toca };
+  }
+  // op: { umbral (0-255 o null = automático), invertir, rellenar (todo en negro: silueta), motasMM, anchoMM }
+  async function blancoNegro(src, op = {}) {
+    const k = Math.min(1, MAX_TRABAJO / Math.max(src.width, src.height));
+    const w = Math.round(src.width * k), h = Math.round(src.height * k);
+    const c = lienzo(w, h), g = ctx(c); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, n = w * h;
+    let L = new Float32Array(n);
+    for (let i = 0; i < n; i++) L[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    L = gauss(L, w, h, 1);
+    const hist = new Uint32Array(256); for (let i = 0; i < n; i++) hist[Math.min(255, L[i] | 0)]++;
+    const u = op.umbral == null ? otsu(hist, n) : op.umbral;
+    // ¿fondo oscuro? (el borde de la imagen es mayormente "tinta") → invertir solo
+    let oscuros = 0, tot = 0;
+    for (let x = 0; x < w; x++) { tot += 2; if (L[x] < u) oscuros++; if (L[(h - 1) * w + x] < u) oscuros++; }
+    for (let y = 0; y < h; y++) { tot += 2; if (L[y * w] < u) oscuros++; if (L[y * w + w - 1] < u) oscuros++; }
+    const fondoOscuro = oscuros / tot > 0.6, inv = op.invertir == null ? fondoOscuro : !!op.invertir;
+    const m = new Uint8Array(n), crudo = new Uint8Array(n);
+    for (let i = 0; i < n; i++) crudo[i] = m[i] = (L[i] < u) !== inv ? 1 : 0;
+    await espera();
+    // limpiar motas de tinta y huecos chicos (polvo, ruido, compresión)
+    const mmPx = op.anchoMM > 0 ? op.anchoMM / w : null;
+    const motaPx = Math.max(4, mmPx ? Math.round(((op.motasMM ?? 0.8) / mmPx) ** 2) : Math.round(n * 0.00002));
+    let cc = componentes(m, w, h, 1);
+    for (let i = 0; i < n; i++) if (m[i] && cc.tam[cc.lab[i]] < motaPx) m[i] = 0;
+    cc = componentes(m, w, h, 0);
+    for (let i = 0; i < n; i++) if (!m[i] && !cc.toca[cc.lab[i]] && (op.rellenar || cc.tam[cc.lab[i]] < motaPx)) m[i] = 1;
+    // campo continuo para trazar el borde con precisión subpíxel (usa el antialias de la imagen);
+    // donde la limpieza cambió algo, manda la máscara limpia
+    const campo = new Float32Array(n), sx = 1 / 48;
+    for (let i = 0; i < n; i++) {
+      if (m[i] !== crudo[i]) { campo[i] = m[i]; continue; }
+      const v = 0.5 + (inv ? L[i] - u : u - L[i]) * sx;
+      campo[i] = v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+    return { m, campo, w, h, umbral: u, invertida: inv, fondoOscuro, escala: src.width / w };
+  }
+  function vistaMascara(bn) {
+    const c = lienzo(bn.w, bn.h), g = ctx(c), id = g.createImageData(bn.w, bn.h), d = id.data;
+    for (let i = 0; i < bn.w * bn.h; i++) { const v = bn.m[i] ? 17 : 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; }
+    g.putImageData(id, 0, 0); return c;
+  }
+
+  /* ---------- contornos subpíxel (marching squares) ---------- */
+  function contornos(bn, suave) {
+    const { w, h } = bn, W = w + 2, H = h + 2;
+    let f = new Float32Array(W * H);
+    const src = bn.campo || bn.m;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) f[(y + 1) * W + x + 1] = src[y * w + x];
+    // suavizado del borde: quita escalones de píxel antes de trazar (el vector no sigue píxeles).
+    // Es leve a propósito: un desenfoque fuerte cerraría las separaciones finas entre piezas.
+    const pasadas = Math.max(0, Math.min(3, Math.round(suave)));
+    for (let i = 0; i < pasadas; i++) f = cajaBlur(f, W, H, 1);
+    for (let x = 0; x < W; x++) { f[x] = 0; f[(H - 1) * W + x] = 0; }
+    for (let y = 0; y < H; y++) { f[y * W] = 0; f[y * W + W - 1] = 0; }
+    const iso = 0.5, pts = new Map(), seg = [];
+    const idH = (x, y) => 2 * (y * W + x), idV = (x, y) => 2 * (y * W + x) + 1;
+    const punto = (id, x, y, a, b, vert) => {
+      if (!pts.has(id)) { const t = (iso - a) / (b - a); pts.set(id, vert ? [x - 1, y + t - 1] : [x + t - 1, y - 1]); }
+      return id;
+    };
+    for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
+      const a = f[y * W + x], b = f[y * W + x + 1], c = f[(y + 1) * W + x + 1], d = f[(y + 1) * W + x];
+      const caso = (a > iso ? 8 : 0) | (b > iso ? 4 : 0) | (c > iso ? 2 : 0) | (d > iso ? 1 : 0);
+      if (caso === 0 || caso === 15) continue;
+      const T = () => punto(idH(x, y), x, y, a, b, false), R = () => punto(idV(x + 1, y), x + 1, y, b, c, true);
+      const Bo = () => punto(idH(x, y + 1), x, y + 1, d, c, false), Le = () => punto(idV(x, y), x, y, a, d, true);
+      const centro = (a + b + c + d) / 4 > iso;
+      switch (caso) {
+        case 1: case 14: seg.push([Le(), Bo()]); break;
+        case 2: case 13: seg.push([Bo(), R()]); break;
+        case 3: case 12: seg.push([Le(), R()]); break;
+        case 4: case 11: seg.push([T(), R()]); break;
+        case 6: case 9: seg.push([T(), Bo()]); break;
+        case 7: case 8: seg.push([Le(), T()]); break;
+        case 5: if (centro) { seg.push([Le(), T()]); seg.push([Bo(), R()]); } else { seg.push([T(), R()]); seg.push([Le(), Bo()]); } break;
+        case 10: if (centro) { seg.push([T(), R()]); seg.push([Le(), Bo()]); } else { seg.push([Le(), T()]); seg.push([Bo(), R()]); } break;
+      }
+    }
+    // unir segmentos en lazos cerrados
+    const ady = new Map();
+    seg.forEach(([p, q], i) => { for (const e of [p, q]) { const l = ady.get(e); if (l) l.push(i); else ady.set(e, [i]); } });
+    const usado = new Uint8Array(seg.length), lazos = [];
+    for (let i = 0; i < seg.length; i++) {
+      if (usado[i]) continue;
+      usado[i] = 1; const inicio = seg[i][0]; let act = seg[i][1]; const lazo = [pts.get(inicio)];
+      while (act !== inicio) {
+        lazo.push(pts.get(act));
+        const sig = (ady.get(act) || []).find((j) => !usado[j]);
+        if (sig == null) break;
+        usado[sig] = 1; act = seg[sig][0] === act ? seg[sig][1] : seg[sig][0];
+      }
+      if (lazo.length >= 6) lazos.push(lazo);
+    }
+    return lazos;
+  }
+
+  /* ---------- geometría ---------- */
+  const areaPoli = (p) => { let s = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) s += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return s / 2; };
+  const dentro = (pt, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { if ((p[i][1] > pt[1]) !== (p[j][1] > pt[1]) && pt[0] < ((p[j][0] - p[i][0]) * (pt[1] - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; } return c; };
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], suma = (a, b) => [a[0] + b[0], a[1] + b[1]], por = (a, s) => [a[0] * s, a[1] * s];
+  const punto2 = (a, b) => a[0] * b[0] + a[1] * b[1], largo = (a) => Math.hypot(a[0], a[1]);
+  const unit = (a) => { const l = largo(a) || 1; return [a[0] / l, a[1] / l]; };
+
+  /* ---------- ajuste de curvas (Schneider) ---------- */
+  const bez = (c, t) => { const s = 1 - t; return [s * s * s * c[0][0] + 3 * s * s * t * c[1][0] + 3 * s * t * t * c[2][0] + t * t * t * c[3][0], s * s * s * c[0][1] + 3 * s * s * t * c[1][1] + 3 * s * t * t * c[2][1] + t * t * t * c[3][1]]; };
+  const bezD1 = (c, t) => { const s = 1 - t; return [3 * (s * s * (c[1][0] - c[0][0]) + 2 * s * t * (c[2][0] - c[1][0]) + t * t * (c[3][0] - c[2][0])), 3 * (s * s * (c[1][1] - c[0][1]) + 2 * s * t * (c[2][1] - c[1][1]) + t * t * (c[3][1] - c[2][1]))]; };
+  const bezD2 = (c, t) => [6 * ((1 - t) * (c[2][0] - 2 * c[1][0] + c[0][0]) + t * (c[3][0] - 2 * c[2][0] + c[1][0])), 6 * ((1 - t) * (c[2][1] - 2 * c[1][1] + c[0][1]) + t * (c[3][1] - 2 * c[2][1] + c[1][1]))];
+  function generar(p, u, t1, t2) {
+    const a = u.map((t) => [por(t1, 3 * t * (1 - t) ** 2), por(t2, 3 * t * t * (1 - t))]);
+    let C00 = 0, C01 = 0, C11 = 0, X0 = 0, X1 = 0; const f = p[0], l = p[p.length - 1];
+    u.forEach((t, i) => {
+      C00 += punto2(a[i][0], a[i][0]); C01 += punto2(a[i][0], a[i][1]); C11 += punto2(a[i][1], a[i][1]);
+      const s = 1 - t, tmp = sub(p[i], suma(por(f, s * s * s + 3 * s * s * t), por(l, 3 * s * t * t + t * t * t)));
+      X0 += punto2(a[i][0], tmp); X1 += punto2(a[i][1], tmp);
+    });
+    const det = C00 * C11 - C01 * C01;
+    let al = det ? (X0 * C11 - X1 * C01) / det : 0, ar = det ? (C00 * X1 - C01 * X0) / det : 0;
+    const dist = largo(sub(l, f)), eps = 1e-6 * dist;
+    if (al < eps || ar < eps) al = ar = dist / 3;
+    return [f, suma(f, por(t1, al)), suma(l, por(t2, ar)), l];
+  }
+  function reparam(c, p, u) {
+    return u.map((t, i) => { const d = sub(bez(c, t), p[i]), d1 = bezD1(c, t), d2 = bezD2(c, t), den = punto2(d1, d1) + punto2(d, d2); const n = den ? t - punto2(d, d1) / den : t; return Math.min(1, Math.max(0, n)); });
+  }
+  function errorMax(c, p, u) {
+    let max = 0, idx = (p.length / 2) | 0;
+    for (let i = 1; i < p.length - 1; i++) { const d = sub(bez(c, u[i]), p[i]), e = punto2(d, d); if (e >= max) { max = e; idx = i; } }
+    return [max, idx];
+  }
+  function ajustar(p, t1, t2, err, out, prof = 0) {
+    if (p.length === 2) { const d = largo(sub(p[1], p[0])) / 3; out.push([p[0], suma(p[0], por(t1, d)), suma(p[1], por(t2, d)), p[1]]); return; }
+    let u = [0]; for (let i = 1; i < p.length; i++) u.push(u[i - 1] + largo(sub(p[i], p[i - 1])));
+    const tot = u[u.length - 1] || 1; u = u.map((v) => v / tot);
+    let c = generar(p, u, t1, t2), [e, sp] = errorMax(c, p, u);
+    if (e < err) { out.push(c); return; }
+    if (e < err * 16) for (let it = 0; it < 12; it++) { u = reparam(c, p, u); c = generar(p, u, t1, t2); [e, sp] = errorMax(c, p, u); if (e < err) { out.push(c); return; } }
+    if (prof > 40 || p.length < 4) { out.push(c); return; }
+    const tc = unit(sub(p[sp - 1], p[sp + 1]));
+    ajustar(p.slice(0, sp + 1), t1, tc, err, out, prof + 1);
+    ajustar(p.slice(sp), por(tc, -1), t2, err, out, prof + 1);
+  }
+
+  /* ---------- de lazo de puntos a trazado limpio ---------- */
+  // Remuestrea el lazo a paso fijo (px) para que el ajuste sea parejo.
+  function remuestrear(lazo, paso) {
+    const out = [lazo[0]]; let resto = 0;
+    for (let i = 1; i <= lazo.length; i++) {
+      const a = lazo[i - 1], b = lazo[i % lazo.length], l = largo(sub(b, a)); if (!l) continue;
+      let t = paso - resto;
+      while (t <= l) { out.push(suma(a, por(sub(b, a), t / l))); t += paso; }
+      resto = l - (t - paso);
+    }
+    if (out.length > 3 && largo(sub(out[out.length - 1], out[0])) < paso * 0.5) out.pop();
+    return out;
+  }
+  // Esquinas: giro fuerte medido a ±k puntos, y máximo local.
+  function esquinas(p, k, angMin) {
+    const n = p.length, giro = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = unit(sub(p[i], p[(i - k + n) % n])), b = unit(sub(p[(i + k) % n], p[i]));
+      giro[i] = Math.acos(Math.max(-1, Math.min(1, punto2(a, b))));
+    }
+    const res = [];
+    for (let i = 0; i < n; i++) {
+      if (giro[i] < angMin) continue;
+      let max = true; for (let j = -k; j <= k; j++) if (j && giro[(i + j + n) % n] > giro[i]) { max = false; break; }
+      if (max && (!res.length || i - res[res.length - 1] > k)) res.push(i);
+    }
+    if (res.length > 1 && res[0] + n - res[res.length - 1] <= k) res.pop();
+    return res;
+  }
+  // Devuelve lista de segmentos: { l: [p0, p1] } recta o { c: [p0, c1, c2, p3] } curva.
+  function trazar(lazo, op) {
+    const paso = 1;
+    const p = remuestrear(lazo, paso);
+    if (p.length < 8) return null;
+    // ventana de esquina proporcional a la imagen: una esquina algo redondeada por la mala resolución
+    // sigue siendo esquina; un redondeo de diseño (radio grande) no lo es
+    const k = op.ventana || 6, esq = esquinas(p, k, (op.anguloEsquina ?? 55) * Math.PI / 180);
+    const n = p.length, err = (op.tolerancia ?? 0.6) ** 2, tolRecta = op.tolRecta ?? 0.55;
+    const tramos = [];
+    if (!esq.length) {
+      // curva cerrada sin esquinas (círculo, O): se corta en un punto y se ajusta con tangente continua
+      const tc = unit(sub(p[1], p[n - 1]));
+      tramos.push({ pts: [...p, p[0]], t1: tc, t2: por(tc, -1) });
+    } else {
+      for (let e = 0; e < esq.length; e++) {
+        const i0 = esq[e], i1 = esq[(e + 1) % esq.length], pts = [];
+        for (let i = i0; ; i = (i + 1) % n) { pts.push(p[i]); if (i === i1 && pts.length > 1) break; if (pts.length > n + 1) break; }
+        tramos.push({ pts });
+      }
+    }
+    const segs = [];
+    for (const tr of tramos) {
+      const q = tr.pts, a = q[0], b = q[q.length - 1], ab = sub(b, a), lab = largo(ab);
+      // ¿recta? distancia máxima a la cuerda
+      let dmax = 0;
+      const centro = q.length > 3 * k ? q.slice(k, -k) : q, rf = ajusteRecta(centro);
+      if (lab > 2 * k) for (const pt of centro) { const d = Math.abs(rf.d[0] * (pt[1] - rf.p[1]) - rf.d[1] * (pt[0] - rf.p[0])); if (d > dmax) dmax = d; }
+      if (lab > 2 * k && dmax <= tolRecta + lab * 0.0015) {
+        // extremos proyectados sobre la recta ajustada
+        const pr = (pt) => { const t = punto2(sub(pt, rf.p), rf.d); return suma(rf.p, por(rf.d, t)); };
+        segs.push({ l: [pr(a), pr(b)], recta: rf }); continue;
+      }
+      const m = Math.min(4, q.length - 1);
+      const t1 = tr.t1 || unit(sub(q[m], a)), t2 = tr.t2 || unit(sub(q[q.length - 1 - m], b));
+      const out = []; ajustar(q, t1, t2, err, out);
+      for (const c of out) segs.push({ c });
+    }
+    // esquinas filosas: dos rectas seguidas se cortan en su punto de cruce exacto
+    for (let i = 0; i < segs.length && segs.length > 1; i++) {
+      const A = segs[i], B = segs[(i + 1) % segs.length];
+      if (!A.recta || !B.recta) continue;
+      const x = cruce(A.recta, B.recta), viejo = A.l[1];
+      if (x && largo(sub(x, viejo)) < 4 * (op.ventana || 6)) { A.l[1] = x; B.l[0] = x; }
+    }
+    // continuidad: cada tramo empieza donde termina el anterior
+    for (let i = 0; i < segs.length; i++) {
+      const A = segs[i], B = segs[(i + 1) % segs.length];
+      const fa = A.l ? A.l[1] : A.c[3], ib = B.l ? B.l[0] : B.c[0], d = sub(fa, ib);
+      if (!d[0] && !d[1]) continue;
+      if (A.l && !B.l) { B.c[0] = fa; B.c[1] = suma(B.c[1], d); }
+      else if (!A.l && B.l) { A.c[3] = ib; A.c[2] = suma(A.c[2], por(d, -1)); }
+      else { const m = por(suma(fa, ib), 0.5); if (A.l) A.l[1] = m; else A.c[3] = m; if (B.l) B.l[0] = m; else B.c[0] = m; }
+    }
+    // rectas casi horizontales o verticales (menos de 0,6°) quedan exactas
+    for (const s of segs) if (s.l) {
+      const d = sub(s.l[1], s.l[0]), ang = Math.abs(Math.atan2(d[1], d[0])) % (Math.PI / 2);
+      if (Math.min(ang, Math.PI / 2 - ang) < 0.0105) s.horizVert = Math.abs(d[0]) > Math.abs(d[1]) ? "h" : "v";
+    }
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i]; if (!s.horizVert) continue;
+      const prev = segs[(i - 1 + segs.length) % segs.length], next = segs[(i + 1) % segs.length];
+      if (s.horizVert === "h") { const y = (s.l[0][1] + s.l[1][1]) / 2; s.l[0] = [s.l[0][0], y]; s.l[1] = [s.l[1][0], y]; }
+      else { const x = (s.l[0][0] + s.l[1][0]) / 2; s.l[0] = [x, s.l[0][1]]; s.l[1] = [x, s.l[1][1]]; }
+      if (prev.l) prev.l[1] = s.l[0]; else prev.c[3] = s.l[0];
+      if (next.l) next.l[0] = s.l[1]; else next.c[0] = s.l[1];
+    }
+    return segs;
+  }
+  // recta por mínimos cuadrados (punto medio y dirección), sin los extremos redondeados
+  function ajusteRecta(q) {
+    const r = q;
+    let mx = 0, my = 0; for (const [x, y] of r) { mx += x; my += y; } mx /= r.length; my /= r.length;
+    let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of r) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my); }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    return { p: [mx, my], d: [Math.cos(ang), Math.sin(ang)] };
+  }
+  function cruce(a, b) {
+    const den = a.d[0] * b.d[1] - a.d[1] * b.d[0]; if (Math.abs(den) < 0.17) return null; // casi paralelas (< 10°)
+    const t = ((b.p[0] - a.p[0]) * b.d[1] - (b.p[1] - a.p[1]) * b.d[0]) / den;
+    return [a.p[0] + a.d[0] * t, a.p[1] + a.d[1] * t];
+  }
+
+  /* ---------- vectorizar y medir ---------- */
+  // bn: resultado de blancoNegro. op: { anchoMM (obligatorio), suave (px), tolerancia, anguloEsquina, intervaloMM, sobrecarreraMM }
+  async function vectorizar(bn, op) {
+    const crudos = contornos(bn, op.suave ?? 1);
+    await espera();
+    const minArea = Math.max(3, (bn.w * bn.h) * 1e-6);
+    const lazos = crudos.filter((l) => Math.abs(areaPoli(l)) >= minArea);
+    if (!lazos.length) throw new Error("No encontré formas en la imagen. Prueba otro umbral o invertir.");
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const l of lazos) for (const [x, y] of l) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+    const mm = op.anchoMM / (x1 - x0); // mm por píxel de trabajo
+    op = { ...op, ventana: op.ventana || Math.max(4, Math.round(Math.max(bn.w, bn.h) * 0.0035)) };
+    const formas = [];
+    for (const l of lazos) {
+      const segs = trazar(l, op); if (!segs) continue;
+      // a mm, con origen arriba a la izquierda del diseño
+      const aMM = (q) => [(q[0] - x0) * mm, (q[1] - y0) * mm];
+      const s2 = segs.map((s) => (s.l ? { l: s.l.map(aMM) } : { c: s.c.map(aMM) }));
+      // polígono fino para área, anidado y largo
+      const poli = [];
+      let L = 0;
+      for (const s of s2) {
+        if (s.l) { poli.push(s.l[0]); L += largo(sub(s.l[1], s.l[0])); continue; }
+        let prev = s.c[0];
+        for (let i = 0; i < 16; i++) { const q = bez(s.c, i / 16); poli.push(q); if (i) L += largo(sub(q, prev)); prev = q; }
+        L += largo(sub(s.c[3], prev));
+      }
+      formas.push({ segs: s2, poli, largoMM: L, area: areaPoli(poli) });
+    }
+    await espera();
+    // anidado: cuántas formas contienen a cada una (par = pieza/tinta, impar = hueco)
+    const caja = (p) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const [x, y] of p) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; };
+    formas.forEach((f) => (f.caja = caja(f.poli)));
+    for (const f of formas) {
+      f.nivel = 0; const pt = f.poli[0];
+      for (const g of formas) if (g !== f && Math.abs(g.area) > Math.abs(f.area) && pt[0] >= g.caja[0] && pt[0] <= g.caja[2] && pt[1] >= g.caja[1] && pt[1] <= g.caja[3] && dentro(pt, g.poli)) f.nivel++;
+    }
+    const anchoMM = op.anchoMM, altoMM = (y1 - y0) * mm;
+    const ext = formas.filter((f) => f.nivel === 0), huecos = formas.filter((f) => f.nivel % 2 === 1), islas = formas.filter((f) => f.nivel > 0 && f.nivel % 2 === 0);
+    const tintaMM2 = formas.reduce((s, f) => s + (f.nivel % 2 ? -1 : 1) * Math.abs(f.area), 0);
+    const sumL = (a) => a.reduce((s, f) => s + f.largoMM, 0);
+    // grabado relleno: recorrido del cabezal línea por línea (de la primera a la última tinta de cada pasada)
+    const intervalo = op.intervaloMM ?? 0.1, sobre = op.sobrecarreraMM ?? 2;
+    const pxMM = 1 / (anchoMM / bn.w * (bn.w / (x1 - x0)));
+    const filas = Math.max(1, Math.round(altoMM / intervalo));
+    let rasterMM = 0;
+    for (let r = 0; r < filas; r++) {
+      const y = Math.min(bn.h - 1, Math.max(0, Math.round(y0 + (r + 0.5) * intervalo * pxMM)));
+      let a = -1, b = -1; const f = y * bn.w;
+      for (let x = 0; x < bn.w; x++) if (bn.m[f + x]) { if (a < 0) a = x; b = x; }
+      if (a >= 0) rasterMM += (b - a + 1) / pxMM + 2 * sobre;
+    }
+    // traslados del cabezal entre figuras (vecino más cercano)
+    const inicios = formas.map((f) => f.poli[0]);
+    let recorrido = 0; if (inicios.length > 1) {
+      const libre = inicios.slice(1); let act = inicios[0];
+      while (libre.length) { let mi = 0, md = Infinity; libre.forEach((q, i) => { const d = largo(sub(q, act)); if (d < md) { md = d; mi = i; } }); recorrido += md; act = libre.splice(mi, 1)[0]; }
+    }
+    const detalleMin = formas.filter((f) => Math.abs(f.area) < 1 || (f.caja[2] - f.caja[0]) < 1 || (f.caja[3] - f.caja[1]) < 1).length;
+    const nodos = formas.reduce((s, f) => s + f.segs.length, 0), rectas = formas.reduce((s, f) => s + f.segs.filter((x) => x.l).length, 0);
+    return {
+      formas, anchoMM, altoMM, tintaMM2, cajaMM2: anchoMM * altoMM,
+      exterior: { n: ext.length, largoMM: sumL(ext) }, huecos: { n: huecos.length, largoMM: sumL(huecos) }, islas: { n: islas.length, largoMM: sumL(islas) },
+      largoTotalMM: sumL(formas), rasterMM, intervaloMM: intervalo, recorridoMM: recorrido, detalleMin, nodos, rectas,
+      piezas: ext.map((f) => ({ ancho: (f.caja[2] - f.caja[0]) / 10, alto: (f.caja[3] - f.caja[1]) / 10 })),
+    };
+  }
+
+  /* ---------- salidas ---------- */
+  const f3 = (v) => (Math.round(v * 1000) / 1000).toString();
+  function dTrazado(f) {
+    let d = `M${f3(f.segs[0].l ? f.segs[0].l[0][0] : f.segs[0].c[0][0])} ${f3(f.segs[0].l ? f.segs[0].l[0][1] : f.segs[0].c[0][1])}`;
+    for (const s of f.segs) d += s.l ? `L${f3(s.l[1][0])} ${f3(s.l[1][1])}` : `C${f3(s.c[1][0])} ${f3(s.c[1][1])} ${f3(s.c[2][0])} ${f3(s.c[2][1])} ${f3(s.c[3][0])} ${f3(s.c[3][1])}`;
+    return d + "Z";
+  }
+  // modo "relleno": logo negro (K100, #111111) · modo "corte": líneas rojas 0,1 mm (convención de taller)
+  function svg(v, modo = "relleno") {
+    const W = f3(v.anchoMM), H = f3(v.altoMM);
+    const cab = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">\n`;
+    if (modo === "corte") return cab + v.formas.map((f) => `<path d="${dTrazado(f)}" fill="none" stroke="#FF0000" stroke-width="0.1"/>`).join("\n") + "\n</svg>\n";
+    return cab + `<path d="${v.formas.map(dTrazado).join("")}" fill="#111111" fill-rule="evenodd"/>\n</svg>\n`;
+  }
+  // DXF R12 en mm, escala 1:1, capa CORTE, polilíneas cerradas (lo abre RDWorks y LightBurn)
+  function dxf(v) {
+    const L = ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "4", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"];
+    for (const f of v.formas) {
+      L.push("0", "POLYLINE", "8", "CORTE", "66", "1", "70", "1");
+      const pts = []; for (const s of f.segs) { if (s.l) pts.push(s.l[0]); else for (let i = 0; i < 24; i++) pts.push(bez(s.c, i / 24)); }
+      for (const [x, y] of pts) L.push("0", "VERTEX", "8", "CORTE", "10", f3(x), "20", f3(v.altoMM - y));
+      L.push("0", "SEQEND");
+    }
+    L.push("0", "ENDSEC", "0", "EOF");
+    return L.join("\n");
+  }
+  // Superpone el contorno del vector sobre la foto (para comparar, como en las previas del taller)
+  function superponer(foto, v, max = 1000) {
+    const k = Math.min(1, max / Math.max(foto.width, foto.height));
+    const c = lienzo(foto.width * k, foto.height * k), g = ctx(c);
+    g.globalAlpha = 0.55; g.drawImage(foto, 0, 0, c.width, c.height); g.globalAlpha = 1;
+    // el vector ocupa la caja de tinta de la foto: se escala por ancho
+    const s = v.escalaVista || 1;
+    g.strokeStyle = "#ff1a1a"; g.lineWidth = 1.6;
+    g.beginPath();
+    for (const f of v.formas) {
+      const P = (q) => [(q[0] / v.mmPorPxFoto + v.origenFoto[0]) * k * s, (q[1] / v.mmPorPxFoto + v.origenFoto[1]) * k * s];
+      const a = P(f.segs[0].l ? f.segs[0].l[0] : f.segs[0].c[0]); g.moveTo(a[0], a[1]);
+      for (const sg of f.segs) { if (sg.l) { const b = P(sg.l[1]); g.lineTo(b[0], b[1]); } else { const c1 = P(sg.c[1]), c2 = P(sg.c[2]), c3 = P(sg.c[3]); g.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], c3[0], c3[1]); } }
+      g.closePath();
+    }
+    g.stroke();
+    return c;
+  }
+  // PNG con 300 dpi grabados en el archivo (chunk pHYs), para imprenta
+  async function png300(c, dpi = 300) {
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/png"));
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const ppm = Math.round(dpi / 0.0254), datos = new Uint8Array(21);
+    const dv = new DataView(datos.buffer);
+    dv.setUint32(0, 9); datos.set([112, 72, 89, 115], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); datos[16] = 1;
+    let crc = -1; for (let i = 4; i < 17; i++) { crc ^= datos[i]; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (0xEDB88320 & -(crc & 1)); }
+    dv.setUint32(17, (crc ^ -1) >>> 0);
+    const out = new Uint8Array(buf.length + 21); out.set(buf.subarray(0, 33)); out.set(datos, 33); out.set(buf.subarray(33), 54);
+    return new Blob([out], { type: "image/png" });
+  }
+
+  // Todo junto: de la foto (ya enderezada si hizo falta) a vector medido.
+  async function procesar(foto, op) {
+    const mej = op.mejorada ? { lienzo: op.mejorada, dpi: op.dpi } : await mejorar(foto, op.anchoMM);
+    const bn = await blancoNegro(mej.lienzo, op);
+    const v = await vectorizar(bn, op);
+    // datos para dibujar el vector sobre la foto original
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity;
+    for (let i = 0; i < bn.w * bn.h; i++) if (bn.m[i]) { const x = i % bn.w, y = (i / bn.w) | 0; if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; }
+    const escFoto = foto.width / bn.w;
+    v.mmPorPxFoto = op.anchoMM / ((x1 - x0 + 1) * escFoto); v.origenFoto = [x0 * escFoto, y0 * escFoto];
+    return { mejorada: mej.lienzo, dpi: mej.dpi, bn, vector: v };
+  }
+
+  return { abrir, enderezar, mejorar, blancoNegro, vistaMascara, vectorizar, procesar, svg, dxf, superponer, png300 };
+})();

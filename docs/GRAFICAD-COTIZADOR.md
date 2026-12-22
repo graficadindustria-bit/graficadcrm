@@ -59,3 +59,14 @@ En cada ítem, **Archivo de corte** lee el diseño en el navegador y completa so
 El archivo queda guardado en `media/cotizaciones/{empresa}/archivos/` y la orden de corte tiene el enlace para descargarlo.
 
 Formatos: DXF de texto (el que importa RDWorks), SVG o PLT, exportados desde Corel o Illustrator con el texto convertido a curvas. CDR, AI y RLD no se pueden leer. Si el DXF no dice su unidad se toma en mm; el selector «El archivo está en» la corrige.
+
+## Foto del cliente
+
+**Subir foto del cliente** hace el vector desde una foto JPG o PNG, en el navegador:
+
+1. Se escribe el ancho real en cm. Si la foto está chueca, **Poner de frente** y se tocan las 4 esquinas.
+2. **Mejorar y vectorizar** muestra el contorno en rojo sobre la foto.
+3. Se elige: cortar todo, solo la silueta, grabar y recortar, o solo grabar.
+4. **Usar en la cotización** genera el DXF y lo carga igual que un archivo de corte (metros, minutos, piezas y lámina). La foto mejorada queda como imagen de referencia.
+
+Los minutos de grabado son una estimación a 100 mm/s con pasadas cada 0,1 mm, hasta confirmarlo en la máquina. El vectorizador (`imagenVector.js`) es el mismo de la app Cotizador (`graficad-web/cotizador/imagen.js`).
