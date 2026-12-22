@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
-import { Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { Plus, RotateCcw, Tags, Save, Trash2 } from 'lucide-react';
 import { AMBER, TEXTO_PRIMARIO, TEXTO_SECUNDARIO, TEXTO_TERCIARIO } from '../../lib/tema';
 import { Boton, EncabezadoPagina, Tarjeta, useToast } from '../../components/ui';
-import { TARIFAS_POR_DEFECTO, datosPdf, type DatosPdf, type Material, type ModoCorte, type Tarifas } from './tarifas';
+import { TARIFAS_POR_DEFECTO, conCostosDeTabla, datosPdf, type DatosPdf, type Material, type ModoCorte, type Tarifas } from './tarifas';
 import { useTarifas } from './useTarifas';
 
 const celda = 'w-full rounded-md px-2 py-1.5 text-[13px] outline-none tabular-nums';
@@ -59,6 +59,13 @@ export default function CatalogoTarifas() {
   const agregar = () =>
     setBorrador((b) => ({ ...b, materiales: [...b.materiales, { id: crypto.randomUUID(), nombre: 'Nuevo material', color: 'Color', espesor: 3, entera: null, media: null, corte: 'espesor' }] }));
 
+  const ponerCostos = () => {
+    const nuevo = conCostosDeTabla(borrador);
+    const n = nuevo.materiales.filter((m, i) => m.entera !== borrador.materiales[i].entera || m.media !== borrador.materiales[i].media).length;
+    setBorrador(nuevo);
+    toast(n ? `${n} materiales con el costo de Mundo Insumos, sin margen. Revisá y tocá Guardar.` : 'Los precios ya son los de Mundo Insumos.');
+  };
+
   const onGuardar = async () => {
     setGuardando(true);
     const error = await guardar(borrador);
@@ -73,9 +80,10 @@ export default function CatalogoTarifas() {
       <div className="p-4 md:p-6 flex flex-col gap-4">
       <EncabezadoPagina
         titulo="Catálogo y tarifas"
-        subtitulo={guardadas ? 'Lo que usa el cotizador para calcular. Un cambio aquí vale para todas las cotizaciones nuevas.' : 'Todavía se usan las tarifas por defecto (Excel de corte y lista de la página web). Guardá para fijarlas.'}
+        subtitulo={guardadas ? 'Lo que usa el cotizador para calcular. Un cambio aquí vale para todas las cotizaciones nuevas.' : 'Todavía se usan las tarifas por defecto (Excel de corte y costo de Mundo Insumos, sin margen). Guardá para fijarlas.'}
         accion={
           <div className="flex gap-2 flex-wrap">
+            <Boton variante="fantasma" icono={Tags} onClick={ponerCostos}>Costos de Mundo Insumos</Boton>
             <Boton variante="fantasma" icono={RotateCcw} onClick={() => setBorrador(TARIFAS_POR_DEFECTO)}>Valores por defecto</Boton>
             <Boton variante="primario" icono={Save} disabled={(!cambiado && guardadas) || guardando || sinInstalar} onClick={onGuardar}>{guardando ? 'Guardando…' : 'Guardar'}</Boton>
           </div>
