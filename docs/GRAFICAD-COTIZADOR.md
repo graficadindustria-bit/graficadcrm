@@ -71,6 +71,8 @@ Formatos: DXF de texto (el que importa RDWorks), SVG o PLT, exportados desde Cor
 
 Los minutos de grabado son una estimación a 100 mm/s con pasadas cada 0,1 mm, hasta confirmarlo en la máquina. El vectorizador (`imagenVector.js`) es el mismo de la app Cotizador (`graficad-web/cotizador/imagen.js`).
 
+Las **partes tenues** (colores muy claros o contornos de línea fina) se agregan solas si el fondo es liso, con un aviso. Un contorno fino vacío se toma como una pieza y se corta una sola vez. Se pueden quitar con «Incluir partes tenues o de línea fina».
+
 ### Mejorar la foto con ChatGPT
 
 **Sin costo extra**, con el ChatGPT de cada uno: descargar la foto (se copian las indicaciones), pegarlas en ChatGPT y subir la imagen que devuelve. El vector se dibuja sobre la foto original para ver si algo cambió, y avisa si la proporción se movió más de 3 %. «Recordar para todos los trabajos» suma la corrección a las indicaciones siguientes, también en el celular (se guarda con las tarifas; solo supervisor y dueño).

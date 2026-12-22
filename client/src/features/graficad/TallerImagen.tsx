@@ -85,6 +85,7 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
   const [anchoCm, setAnchoCm] = useState('');
   const [umbral, setUmbral] = useState<number | null>(null);
   const [invertir, setInvertir] = useState<boolean | null>(null);
+  const [tenues, setTenues] = useState(true);
   const [trabajo, setTrabajo] = useState<Trabajo>('calado');
   const [ocupado, setOcupado] = useState<'' | 'vector' | 'usar' | 'chatgpt' | 'claude' | 'nota'>('');
   const [conIA, setConIA] = useState<HTMLCanvasElement | null>(null); // la que devolvió ChatGPT
@@ -158,8 +159,8 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
     setOcupado('vector');
     await respiro();
     try {
-      const r = await Imagen.procesar(mejorada ?? foto, { anchoMM: ancho * 10, umbral, invertir });
-      setDeforma(mejorada ? await Imagen.ubicarSobre(foto, r.vector) : 0);
+      const r = await Imagen.procesar(mejorada ?? foto, { anchoMM: ancho * 10, umbral, invertir, tenues });
+      setDeforma(mejorada ? await Imagen.ubicarSobre(foto, r.vector, { tenues }) : 0);
       setRes(r);
       setVerFoto(false);
     } catch (e) {
@@ -322,6 +323,10 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
                   <input type="checkbox" checked={invertir ?? res?.bn.invertida ?? false} onChange={(e) => cambiar(() => setInvertir(e.target.checked))} />
                   Diseño claro sobre fondo oscuro
                 </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={tenues} onChange={(e) => cambiar(() => setTenues(e.target.checked))} />
+                  Incluir partes tenues o de línea fina
+                </label>
                 <span>Después apretá otra vez «Mejorar y vectorizar».</span>
               </div>
             </details>
@@ -354,6 +359,7 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
               {corteM > 0 && <> · <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(corteM)} m</b> de corte · {v.exterior.n} pieza{v.exterior.n === 1 ? '' : 's'}</>}
               {grabadoMin > 0 && <> · ≈ <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(grabadoMin, 1)} min</b> de grabado (estimado a {VELOCIDAD_GRABADO} mm/s)</>}
               {trabajo === 'calado' && v.islas.n > 0 && <div style={{ color: AMBER }}>{v.islas.n} pieza{v.islas.n === 1 ? ' queda' : 's quedan'} suelta{v.islas.n === 1 ? '' : 's'} dentro de un hueco.</div>}
+              {res.bn.tenues > 0 && <div style={{ color: AMBER }}>{res.bn.tenues === 1 ? 'Se incluyó 1 parte tenue' : `Se incluyeron ${res.bn.tenues} partes tenues`} del diseño. Si no va, desmarcala en «Si el contorno no sigue bien el diseño».</div>}
               {Math.abs(deforma) > 0.03 && <div style={{ color: AMBER }}>La imagen mejorada no tiene la misma proporción que la foto ({formatoNumero(Math.abs(deforma) * 100, 0)} % de diferencia). Revisá que ChatGPT no haya deformado o cortado el diseño.</div>}
               {v.detalleMin > 0 && <div style={{ color: AMBER }}>{v.detalleMin} detalle{v.detalleMin === 1 ? '' : 's'} de menos de 1 mm: el láser los puede perder.</div>}
             </div>
