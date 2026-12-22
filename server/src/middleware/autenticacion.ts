@@ -23,7 +23,7 @@ export function requiereRol(...rolesPermitidos: RolUsuario[]) {
     const authHeader = req.headers.authorization;
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
     if (!token) {
-      return res.status(401).json({ error: 'Falta autenticación' });
+      return res.status(401).json({ error: 'Iniciá sesión o recargá la página para seguir' });
     }
 
     const { data: { user }, error: errorToken } = await supabase.auth.getUser(token);
@@ -48,3 +48,6 @@ export function requiereRol(...rolesPermitidos: RolUsuario[]) {
     next();
   };
 }
+
+// Cualquiera del equipo con la sesión iniciada, sin importar el rol.
+export const requiereSesion = requiereRol('vendedor', 'atendedor_online', 'supervisor', 'dueno');

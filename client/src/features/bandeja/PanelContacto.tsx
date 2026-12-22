@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, Clock, Check, Plus, ChevronDown, User } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
+import { fetchBackend } from '../../lib/backend';
 import { useAuth } from '../../lib/AuthContext';
 import { useContacto } from './hooks/useContacto';
 import { useEtapasVenta } from './hooks/useEtapasVenta';
@@ -37,7 +38,6 @@ interface PanelContactoProps {
   onClose: () => void;
 }
 
-const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
 export default function PanelContacto({ telefono: telefonoCrudo, lineaId, asignadoA, onClose }: PanelContactoProps) {
   // Defensa por si en algún momento llega con el JID completo de WhatsApp
@@ -148,9 +148,8 @@ export default function PanelContacto({ telefono: telefonoCrudo, lineaId, asigna
     if (!lineaId) return setErrorEtiqueta('No se sabe a qué línea pertenece este contacto todavía.');
     setErrorEtiqueta('');
     try {
-      const resp = await fetch(`${backendUrl}/etiquetas/${accion}`, {
+      const resp = await fetchBackend(`/etiquetas/${accion}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ linea_id: lineaId, contacto_id: contacto.id, etiqueta_id: etiquetaId }),
       });
       const data = await resp.json();

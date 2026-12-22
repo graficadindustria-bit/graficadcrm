@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bot, CalendarClock, Plus, Image as ImageIcon, FileText, File, Mic, Send, Smile, Sparkles, StickyNote, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
-import { llamarBackend } from '../../lib/backend';
+import { fetchBackend, llamarBackend } from '../../lib/backend';
 import { BLUE, BORDE, TEAL, TEXTO_SECUNDARIO } from '../../lib/tema';
 import ProgramarMensaje from './ProgramarMensaje';
 import { useContacto } from './hooks/useContacto';
@@ -57,7 +57,6 @@ interface CompositorProps {
   respuestasAutomaticas: RespuestaAutomatica[];
 }
 
-const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
 // El backend manda un motivo puntual en el body (ej. "Esa línea de WhatsApp
 // no está conectada", ver server/src/routes/enviar.ts) — lo mostramos tal
@@ -144,9 +143,8 @@ export default function Compositor({ mensajes, seleccionada, usuario, respuestas
     setErrorEnvio('');
     setMostrarBots(false);
     try {
-      const resp = await fetch(`${backendUrl}/respuestas-automaticas/${bot.id}/disparar`, {
+      const resp = await fetchBackend(`/respuestas-automaticas/${bot.id}/disparar`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ telefono: seleccionada.contacto_telefono, linea_id: seleccionada.linea_id }),
       });
       if (!resp.ok) throw new Error(await mensajeErrorEnvio(resp, 'No se pudo mandar ese bot.'));
@@ -204,9 +202,8 @@ export default function Compositor({ mensajes, seleccionada, usuario, respuestas
     setBorrador('');
     setErrorEnvio('');
     try {
-      const resp = await fetch(`${backendUrl}/enviar`, {
+      const resp = await fetchBackend('/enviar', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ telefono: seleccionada.contacto_telefono, tipo: 'texto', texto, agente_id: usuario.id, linea_id: seleccionada.linea_id }),
       });
       if (!resp.ok) throw new Error(await mensajeErrorEnvio(resp, 'No se pudo enviar por WhatsApp. Revisa que el backend esté corriendo.'));
@@ -236,9 +233,8 @@ export default function Compositor({ mensajes, seleccionada, usuario, respuestas
       const mediaUrl = urlData.publicUrl;
 
       const esDocumento = tipo === 'pdf' || tipo === 'documento';
-      const resp = await fetch(`${backendUrl}/enviar`, {
+      const resp = await fetchBackend('/enviar', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         // El nombre del archivo solo viaja como `texto` para documentos,
         // donde el backend lo usa como fileName — en imágenes se mostraría
         // como un caption no deseado debajo de la foto. `mimetype` real del
@@ -298,9 +294,8 @@ export default function Compositor({ mensajes, seleccionada, usuario, respuestas
       const { data: urlData } = supabase.storage.from('media').getPublicUrl(ruta);
       const mediaUrl = urlData.publicUrl;
 
-      const resp = await fetch(`${backendUrl}/enviar`, {
+      const resp = await fetchBackend('/enviar', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ telefono: seleccionada.contacto_telefono, tipo: 'audio', media_url: mediaUrl, agente_id: usuario.id, linea_id: seleccionada.linea_id }),
       });
       if (!resp.ok) throw new Error(await mensajeErrorEnvio(resp, 'No se pudo enviar el audio.'));
@@ -383,9 +378,8 @@ export default function Compositor({ mensajes, seleccionada, usuario, respuestas
     setSubiendoArchivo(true);
     setErrorEnvio('');
     try {
-      const resp = await fetch(`${backendUrl}/enviar`, {
+      const resp = await fetchBackend('/enviar', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           telefono: seleccionada.contacto_telefono,
           tipo: r.tipo,

@@ -4,6 +4,7 @@ import { buscarOCrearConversacion } from '../whatsapp/mensajes-entrantes.js';
 import { TIPOS_ENVIABLES, construirContenidoWA } from '../whatsapp/contenido.js';
 import { marcarEnviadoPorCRM } from '../whatsapp/mensajes-enviados-por-crm.js';
 import { supabase } from '../supabase/client.js';
+import { requiereSesion } from '../middleware/autenticacion.js';
 
 export const enviarRouter = Router();
 
@@ -23,8 +24,8 @@ async function esperarSesionActiva(lineaId: string, excluir?: object) {
   }
 }
 
-enviarRouter.post('/enviar', async (req, res) => {
-  const { telefono, tipo = 'texto', texto, media_url, agente_id, linea_id, mimetype } = req.body;
+enviarRouter.post('/enviar', requiereSesion, async (req, res) => {
+  const { telefono, tipo = 'texto', texto, media_url, linea_id, mimetype } = req.body;
 
   if (!telefono) return res.status(400).json({ error: 'Falta telefono' });
   if (!linea_id) return res.status(400).json({ error: 'Falta linea_id' });
@@ -59,7 +60,7 @@ enviarRouter.post('/enviar', async (req, res) => {
     await supabase.from('mensajes').insert({
       conversacion_id: conversacion.id,
       remitente: 'agente',
-      agente_id: agente_id || null,
+      agente_id: req.usuarioAutenticado!.id,
       tipo,
       contenido: texto || null,
       media_url: tipo !== 'texto' ? media_url : null,

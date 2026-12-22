@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Pencil, QrCode, Trash2, Unlink, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
+import { fetchBackend } from '../../lib/backend';
 import { useAuth } from '../../lib/AuthContext';
 import { tinte, NAVY, TEAL, AMBER, ESTADO_LINEA_STYLE, BORDE, SOMBRA_CARD, TEXTO_PRIMARIO, TEXTO_SECUNDARIO, TEXTO_TERCIARIO } from '../../lib/tema';
 import type { LineaWhatsapp } from '../../lib/tipos';
@@ -20,7 +21,6 @@ export default function Conexiones() {
   const intervaloRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const esAdmin = usuario?.rol === 'dueno';
-  const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
   const cargar = async () => {
     const { data } = await supabase.from('lineas_whatsapp').select('*').order('creado_en').returns<LineaWhatsapp[]>();
@@ -59,14 +59,14 @@ export default function Conexiones() {
     setLineaConQr(linea.id);
     setQrDataUrl(null);
     try {
-      await fetch(`${backendUrl}/lineas/${linea.id}/conectar`, { method: 'POST' });
+      await fetchBackend(`/lineas/${linea.id}/conectar`, { method: 'POST' });
     } catch (err) {
       console.error(err);
     }
     detenerPolling();
     intervaloRef.current = setInterval(async () => {
       try {
-        const resp = await fetch(`${backendUrl}/lineas/${linea.id}/estado`);
+        const resp = await fetchBackend(`/lineas/${linea.id}/estado`);
         const data = await resp.json();
         if (data.qr) setQrDataUrl(data.qr);
         if (data.estado === 'activo') {
@@ -82,7 +82,7 @@ export default function Conexiones() {
   };
 
   const desconectar = async (linea: LineaWhatsapp) => {
-    await fetch(`${backendUrl}/lineas/${linea.id}/desconectar`, { method: 'POST' });
+    await fetchBackend(`/lineas/${linea.id}/desconectar`, { method: 'POST' });
     cargar();
   };
 
@@ -111,7 +111,7 @@ export default function Conexiones() {
     if (!window.confirm(`¿Eliminar la línea "${linea.nombre}"? Esta acción no se puede deshacer.`)) return;
     setEliminando(linea.id);
     try {
-      await fetch(`${backendUrl}/lineas/${linea.id}`, { method: 'DELETE' });
+      await fetchBackend(`/lineas/${linea.id}`, { method: 'DELETE' });
       cargar();
     } finally {
       setEliminando(null);

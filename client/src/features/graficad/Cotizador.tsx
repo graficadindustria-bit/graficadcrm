@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Calculator, Camera, Check, Copy, FileDown, FileUp, ImagePlus, MessageSquare, Plus, Send, Trash2, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
+import { fetchBackend } from '../../lib/backend';
 import { useAuth } from '../../lib/AuthContext';
 import { useEtapasVenta } from '../bandeja/hooks/useEtapasVenta';
 import { AMBER, TEXTO_PRIMARIO, TEXTO_SECUNDARIO, TEXTO_TERCIARIO } from '../../lib/tema';
@@ -17,7 +18,6 @@ import { EXTENSIONES_CORTE, NOMBRE_UNIDAD, leerArchivoCorte } from './archivoCor
 import VistaPlancha from './VistaPlancha';
 import TallerImagen, { type FotoLista } from './TallerImagen';
 
-const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
 type Estado = 'borrador' | 'enviada' | 'aprobada' | 'rechazada';
 interface Cotizacion {
@@ -312,9 +312,8 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
       if (!guardada) return;
       const num = numeroCotizacion(guardada.numero);
       const mandar = async (cuerpo: Record<string, string>) => {
-        const resp = await fetch(`${backendUrl}/enviar`, {
+        const resp = await fetchBackend('/enviar', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ telefono: conversacion.contacto_telefono, agente_id: usuario!.id, linea_id: lineaEnvio || conversacion.linea_id, ...cuerpo }),
         });
         if (resp.ok) return true;
