@@ -184,7 +184,7 @@ export const TARIFAS_POR_DEFECTO: Tarifas = {
   descuentoRouter: 5,
   factura: 16,
   factorMedia: 0.54,
-  anticipo: 50,
+  anticipo: 70,
   validezDias: 7,
   separacionCorte: 0.5,
   materiales: [
