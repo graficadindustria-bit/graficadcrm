@@ -1256,6 +1256,34 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     if (llenas.length >= 3) for (const b of [...buenos].sort((x, y) => y.nota - x.nota)) if (llenas.some((a) => Math.abs(a.r - b.r) < a.r * 0.15 && Math.hypot(a.x - b.x, a.y - b.y) < a.r * 9) && llenas.every((a) => Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r)) { let t = 0, k = 0, fuera = 0, kf = 0; circulo(b, b.r * 0.35, (i, d) => { if (d <= b.r) { k++; t += m[i]; } else if (d > b.r * 1.15) { kf++; fuera += m[i]; } }); if (t > k * 0.75 && fuera < kf * 0.25) llenas.push({ ...b, lleno: true }); }
     return [...(llenas.length >= 3 ? llenas : []), ...grupo];
   }
+  // Deja limpio lo que el metal ensucia: sin rayitas del canto junto a una figura grande, sin rajaduras pegadas a su borde y con el borde parejo.
+  // Las puntas y los calados con cuerpo no se tocan. `ajeno`: puntos que ya son de otra pieza.
+  // Una letra (tiene otra de su mismo alto en el mismo renglón) conserva sus esquinas y sus calados.
+  function pulir(p, w, h, hondo, ajeno = () => false) {
+    const figura = (F) => { const K = F.tam.map(() => [w, h, 0, 0]); for (let i = 0; i < w * h; i++) if (p[i]) { const q = K[F.lab[i]], x = i % w, y = (i / w) | 0; if (x < q[0]) q[0] = x; if (y < q[1]) q[1] = y; if (x > q[2]) q[2] = x; if (y > q[3]) q[3] = y; } return F.tam.map((t, j) => { const a = K[j], al = a[3] - a[1] + 1; return t > w * h * 0.004 && !K.some((b, i) => i !== j && F.tam[i] > t * 0.2 && Math.abs(b[1] - a[1]) < al * 0.1 && Math.abs(b[3] - a[3]) < al * 0.1); }); };
+    const n = w * h, F = componentes(p, w, h, 1), grande = figura(F), E = distancia((i) => p[i] === 1, w, h, 1e6), max = new Float32Array(F.tam.length); if (!grande.some(Boolean)) return;
+    for (let i = 0; i < n; i++) if (p[i] && E[i] > max[F.lab[i]]) max[F.lab[i]] = E[i];
+    const D = distancia((i) => !(p[i] && grande[F.lab[i]]), w, h, 1e6), cerca = F.tam.map(() => 1e6); for (let i = 0; i < n; i++) if (p[i] && !grande[F.lab[i]] && D[i] < cerca[F.lab[i]]) cerca[F.lab[i]] = D[i];
+    for (let i = 0; i < n; i++) if (p[i] && !grande[F.lab[i]] && max[F.lab[i]] < hondo * 2.6 && cerca[F.lab[i]] < hondo * 3) p[i] = 0;
+    // huecos: fuera los chicos y los que corren pegados al borde de afuera
+    const H = componentes(p, w, h, 0), Q = H.tam.map(() => [0, 0]), A = distancia((i) => !(!p[i] && H.toca[H.lab[i]]), w, h, 1e6), de = new Int32Array(H.tam.length).fill(-1); for (let i = w; i < n - w; i++) if (!p[i] && !H.toca[H.lab[i]]) { const q = Q[H.lab[i]]; q[0] += A[i]; for (const j of [i - 1, i + 1, i - w, i + w]) if (p[j]) de[H.lab[i]] = F.lab[j]; }
+    for (let i = 0; i < n; i++) if (!p[i] && !H.toca[H.lab[i]] && grande[de[H.lab[i]]] && (H.tam[H.lab[i]] < n * 0.00012 || (H.tam[H.lab[i]] < n * 0.0015 && Q[H.lab[i]][0] / H.tam[H.lab[i]] < hondo * 4.5))) p[i] = 1;
+    // rajaduras del canto: una ranura angosta que deja una tirita suelta a un lado se cierra; una nervadura, con cuerpo a los dos lados, queda
+    for (let v = 0; v < 2; v++) { const G = componentes(p, w, h, 1), gr = figura(G), en = (i) => p[i] === 1 && gr[G.lab[i]], N = distancia((i) => !en(i), w, h, 1e6), M = distancia((i) => N[i] <= hondo * 1.9, w, h, 1e6), I = distancia(en, w, h, 1e6), Y = distancia((i) => I[i] <= hondo * 1.9, w, h, 1e6), ran = new Uint8Array(n); for (let i = 0; i < n; i++) if (!p[i] && M[i] > hondo * 1.8 && !ajeno(i)) ran[i] = 1;
+      const X = componentes(ran, w, h, 1), roza = X.tam.map(() => [0, 0, -1]); for (let i = w; i < n - w; i++) if (ran[i]) for (const j of [i - 1, i + 1, i - w, i + w]) if (en(j)) { const q = roza[X.lab[i]]; q[0]++; if (Y[j] > hondo * 2.2) q[1]++; if (q[2] < 0) q[2] = G.lab[j]; else if (q[2] !== G.lab[j]) q[1] = -1e6; /* no junta dos figuras */ } let hubo = false; for (let i = 0; i < n; i++) if (ran[i] && roza[X.lab[i]][1] > roza[X.lab[i]][0] * 0.25) { p[i] = 1; hubo = true; } if (!hubo) break; }
+    // borde parejo: se acepta cada retoque solo si es poco profundo (una punta se perdería entera, así que queda)
+    for (const s of [hondo * 1.5, hondo * 2.5]) { const su = gauss(Float32Array.from(p), w, h, Math.round(s)), dif = new Uint8Array(n), G = componentes(p, w, h, 1), gr = figura(G), N = distancia((i) => !(p[i] && gr[G.lab[i]]), w, h, 1e6); for (let i = 0; i < n; i++) { const v = su[i] > 0.5 ? 1 : 0; if (v !== p[i] && (p[i] ? gr[G.lab[i]] : N[i] < hondo * 2 && !ajeno(i))) dif[i] = 1; }
+      const X = componentes(dif, w, h, 1), a = distancia((i) => su[i] > 0.5, w, h, 1e6), b = distancia((i) => su[i] <= 0.5, w, h, 1e6), hon = new Float32Array(X.tam.length); for (let i = 0; i < n; i++) if (dif[i]) hon[X.lab[i]] = Math.max(hon[X.lab[i]], p[i] ? b[i] : a[i]); for (let i = 0; i < n; i++) if (dif[i] && hon[X.lab[i]] < s * 0.75) p[i] = p[i] ? 0 : 1; }
+  }
+  // Bolitas y puntos que se tocan: se separan por el cuello y cada uno se dibuja como óvalo exacto. Una letra no pasa: no es un óvalo.
+  function redondas(p, w, h, hondo) {
+    const n = w * h, F = componentes(p, w, h, 1), E = distancia((i) => p[i] === 1, w, h, 1e6), porF = F.tam.map(() => []); for (let i = 0; i < n; i++) if (p[i] && F.tam[F.lab[i]] < n * 0.02 && F.tam[F.lab[i]] > n * 0.0008) porF[F.lab[i]].push(i);
+    for (const P of porF) { if (!P.length) continue; const O = P.slice().sort((a, b) => E[b] - E[a]), C = []; for (const i of O) { if (E[i] < hondo * 2) break; const x = i % w, y = (i / w) | 0; if (C.every((c) => Math.hypot(c.x - x, c.y - y) > c.r + E[i] * 0.75)) C.push({ x, y, r: E[i], m: [0, 0, 0, 0, 0, 0] }); }
+      if (!C.length || C.length > 6) continue; const rm = Math.max(...C.map((c) => c.r)), motas = new Set(C.filter((c) => c.r < rm * 0.5)); const suyo = new Map(); for (const i of P) { const x = i % w, y = (i / w) | 0; let k = 0, t = 1e9; C.forEach((c, j) => { const d = Math.hypot(c.x - x, c.y - y) / c.r; if (d < t) { t = d; k = j; } }); suyo.set(i, k); const m = C[k].m; m[0]++; m[1] += x; m[2] += y; m[3] += x * x; m[4] += y * y; m[5] += x * y; }
+      const ov = C.map(({ m }) => { const x = m[1] / m[0], y = m[2] / m[0], a = m[3] / m[0] - x * x, b = m[4] / m[0] - y * y, c = m[5] / m[0] - x * y, d = a * b - c * c; return { x, y, es: (X, Y) => ((X - x) ** 2 * b + (Y - y) ** 2 * a - 2 * (X - x) * (Y - y) * c) / d, lado: Math.sqrt((a + b - Math.hypot(a - b, 2 * c)) / (a + b + Math.hypot(a - b, 2 * c))), area: 4 * Math.PI * Math.sqrt(d), m }; });
+      let bien = 0; for (const i of P) { const k = suyo.get(i); if (ov[k].es(i % w, (i / w) | 0) <= 4) bien++; } if (bien < P.length * 0.93 || ov.some((o, j) => !motas.has(C[j]) && (o.lado < 0.6 || Math.abs(o.area - o.m[0]) > o.m[0] * 0.12))) continue;
+      for (const i of P) p[i] = 0; const aire = C.length > 1 ? 1 - hondo * 0.5 / Math.min(...C.map((c) => c.r)) : 1; for (const [j, o] of ov.entries()) { if (motas.has(C[j])) continue; const R = Math.ceil(Math.sqrt(o.area) * 1.2); for (let y = Math.max(0, Math.round(o.y) - R); y <= Math.min(h - 1, o.y + R); y++) for (let x = Math.max(0, Math.round(o.x) - R); x <= Math.min(w - 1, o.x + R); x++) if (o.es(x, y) <= 4 * aire * aire) { if (ov.every((q) => q === o || q.es(x, y) / 4 > o.es(x, y) / 4 + 0.12)) p[y * w + x] = 1; } } }
+  }
   // Lo que haría un diseñador al calcar: figuras enteras aunque tengan brillos, sin manchas sueltas, y cada color como pieza aparte.
   // `m`: lo encontrado por contraste (1 = letra o figura). Devuelve la forma corregida y, si hay varios colores, las piezas.
   async function calcar(foto, m, w, h, claro) {
@@ -1290,9 +1318,9 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     for (const [q] of aporta) { let c = clases.find((k) => difiere(k.color, q.color) < 15); if (!c) { c = { color: q.color.slice(), area: 0 }; clases.push(c); } for (let v = 0; v < 3; v++) c.color[v] = (c.color[v] * c.area + q.color[v] * q.area) / (c.area + q.area); c.area += q.area; }
     const varias = clases.filter((c) => c.area > n * 0.004), croma = (c) => Math.hypot(c.color[1], c.color[2]);
     const distintas = varias.some((a) => varias.some((b) => Math.hypot(a.color[1] - b.color[1], a.color[2] - b.color[2]) > 22 && Math.max(croma(a), croma(b)) > 18)), sueltas = B.filter((b) => !b.lleno);
-    for (const b of B) if (b.lleno) circulo(b, hondo * 1.3, (i, t) => { s[i] = t <= b.r ? 1 : 0; }); // se separa apenas de lo que la rodea
-    for (const b of B) if (b.lleno) circulo(b, 0, (i) => { s[i] = 1; });
-    if (!distintas && !sueltas.length) return { m: s };
+    const bolitas = (p) => { const van = B.filter((b) => b.lleno && p[Math.round(b.y) * w + Math.round(b.x)]); for (const b of van) circulo(b, hondo * 1.3, (i, t) => { p[i] = t <= b.r ? 1 : 0; }); for (const b of van) circulo(b, 0, (i) => { p[i] = 1; }); }; // cada una se separa apenas de lo que la rodea
+    for (const b of B) if (b.lleno) s[Math.round(b.y) * w + Math.round(b.x)] = 1; bolitas(s);
+    if (!distintas && !sueltas.length) { if (nuevas) { pulir(s, w, h, hondo); bolitas(s); redondas(s, w, h, hondo); } return { m: s }; }
     const clase = Z.map((q) => { let m2 = 0; varias.forEach((c, j) => { if (difiere(c.color, q.color) < difiere(varias[m2].color, q.color)) m2 = j; }); return m2; });
     const P = varias.map(() => new Uint8Array(n)), J = componentes(s, w, h, 1), votos = J.tam.map(() => new Float64Array(varias.length)); for (let i = 0; i < n; i++) if (s[i]) votos[J.lab[i]][clase[lab[i]]]++;
     for (let i = 0; i < n; i++) if (s[i]) { const j = J.lab[i], v = votos[j], g2 = v.indexOf(Math.max(...v)), q = Z[lab[i]]; P[q.area > n * 0.0012 && va[lab[i]] ? clase[lab[i]] : J.tam[j] < n * 0.02 && v[g2] > J.tam[j] * 0.7 ? g2 : clase[lab[i]]][i] = 1; }
@@ -1307,7 +1335,7 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     if (sueltas.length) { // la molécula va encima: sale aparte, con sus barras, y lo de abajo se completa
       const mol = new Uint8Array(n), tapa = new Uint8Array(n), rm = Math.min(...sueltas.map((b) => b.r)); for (const b of sueltas) { circulo(b, 0, (i) => { mol[i] = 1; }); circulo(b, hondo * 0.7, (i) => { tapa[i] = 1; }); }
       for (const a of sueltas) for (const b of sueltas) { const d = Math.hypot(a.x - b.x, a.y - b.y), hueco = d - a.r - b.r; if (a === b || a.r < b.r || hueco > rm * 1.4) continue; const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, g2 = rm * 0.19; for (let y = Math.floor(Math.min(a.y, b.y) - rm); y <= Math.max(a.y, b.y) + rm; y++) for (let x = Math.floor(Math.min(a.x, b.x) - rm); x <= Math.max(a.x, b.x) + rm; x++) { if (x < 0 || y < 0 || x >= w || y >= h) continue; const u = (x - a.x) * ux + (y - a.y) * uy, v = Math.abs((x - a.x) * uy - (y - a.y) * ux); if (u < 0 || u > d) continue; if (v <= g2) mol[y * w + x] = 1; if (v <= g2 * 1.5) tapa[y * w + x] = 1; } }
-      const marcas = new Uint8Array(n); for (const b of sueltas) { const R = Math.ceil(b.r), T = 2 * R + 1, bx = Math.round(b.x) - R, by = Math.round(b.y) - R, t = new Float32Array(T * T); let sm = 0, k = 0; circulo(b, 0, (i) => { sm += L[0][i]; k++; }); t.fill(sm / k); circulo(b, -1, (i) => { t[(((i / w) | 0) - by) * T + (i % w) - bx] = L[0][i]; }); const f = gauss(t, T, T, Math.max(2, Math.round(b.r * 0.22))); circulo(b, -b.r * 0.35, (i) => { if (L[0][i] < f[(((i / w) | 0) - by) * T + (i % w) - bx] - 5) marcas[i] = 1; }); }
+      const marcas = new Uint8Array(n); for (const b of sueltas) { const R = Math.ceil(b.r), T = 2 * R + 1, bx = Math.round(b.x) - R, by = Math.round(b.y) - R, t = new Float32Array(T * T); let sm = 0, k = 0; circulo(b, 0, (i) => { sm += L[0][i]; k++; }); t.fill(sm / k); circulo(b, -1, (i) => { t[(((i / w) | 0) - by) * T + (i % w) - bx] = L[0][i]; }); const f = gauss(t, T, T, Math.max(2, Math.round(b.r * 0.22))); circulo(b, -b.r * 0.35, (i) => { if (L[0][i] < f[(((i / w) | 0) - by) * T + (i % w) - bx] - 8) marcas[i] = 1; }); }
       const sombra = new Uint8Array(n); piezas.forEach((p, j) => { if (!gris[j]) return; const q = componentes(p.m, w, h, 1), cerca2 = new Set(); for (const b of sueltas) circulo(b, hondo * 2.5, (i) => { if (p.m[i]) cerca2.add(q.lab[i]); }); for (let i = 0; i < n; i++) if (p.m[i] && cerca2.has(q.lab[i]) && q.tam[q.lab[i]] < n * 0.02) { p.m[i] = 0; sombra[i] = 1; } }); // la sombra de las bolas no es una pieza: es de lo que tiene abajo
       for (const p of piezas) { const antes = p.m.reduce((a, b) => a + b, 0); for (let i = 0; i < n; i++) if (tapa[i]) p.m[i] = 0; p.antes = antes; }
       piezas = piezas.filter((p) => p.m.reduce((a, b) => a + b, 0) > n * 0.0008);
@@ -1321,11 +1349,12 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
       piezas.forEach((p, j) => { const q = componentes(p.m, w, h, 1), sobra = new Set(); for (const b of sueltas) circulo(b, rm * 0.5, (i) => { if (p.m[i] && q.tam[q.lab[i]] < n * 0.0006) sobra.add(q.lab[i]); }); if (sobra.size) for (let i = 0; i < n; i++) if (p.m[i] && sobra.has(q.lab[i])) p.m[i] = 0; });
       const nm = componentes(marcas, w, h, 1), centro = nm.tam.map(() => [0, 0]); for (let i = 0; i < n; i++) if (marcas[i]) { centro[nm.lab[i]][0] += i % w; centro[nm.lab[i]][1] += (i / w) | 0; }
       const queda = nm.tam.map((t, j) => t > n * 0.00006 && sueltas.some((b) => Math.hypot(centro[j][0] / t - b.x, centro[j][1] / t - b.y) < b.r * 0.27)); for (let i = 0; i < n; i++) if (marcas[i] && !queda[nm.lab[i]]) marcas[i] = 0;
-      piezas.push({ m: mol, encerrado: false }); if (marcas.some((v) => v)) piezas.push({ m: marcas, encerrado: false, texto: true });
+      piezas.push({ m: mol, encerrado: false, exacta: true }); if (marcas.some((v) => v)) piezas.push({ m: marcas, encerrado: false, texto: true });
       for (let i = 0; i < n; i++) if (mol[i]) s[i] = 1;
     }
     piezas = piezas.filter((p) => { p.area = p.m.reduce((a, b) => a + b, 0); return p.area > n * 0.0003; });
     for (const p of piezas) p.color = rgb((i) => p.m[i]);
+    for (const p of piezas) if (!p.texto && !p.exacta) { pulir(p.m, w, h, hondo, (i) => piezas.some((q) => q !== p && !q.exacta && !q.texto && q.m[i])); bolitas(p.m); }
     return { m: s, piezas: piezas.length > 1 ? piezas : null };
   }
 
@@ -1474,6 +1503,23 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     return { mejorada: mej.lienzo, dpi: mej.dpi, ...r, placa: placa.piezas.some((p) => p.nombre === "Base") ? "base" : "sola", foto: false, dudoso: false, chica: Math.max(foto.width, foto.height) < 800 };
   }
 
+  // Lomo de cada línea clara, afinado a un punto y engordado parejo. Devuelve un campo de 0 a 1.
+  function lomos(V, w, h, k) {
+    const n = w * h, s = Math.max(1, Math.round(k)), B = gauss(V, w, h, s), q = new Float32Array(n), d = Math.max(1, s - 1);
+    for (let y = d; y < h - d; y++) for (let x = d; x < w - d; x++) { const i = y * w + x, a = B[i + d] + B[i - d] - 2 * B[i], b = B[i + d * w] + B[i - d * w] - 2 * B[i], c = (B[i + d * w + d] + B[i - d * w - d] - B[i + d * w - d] - B[i - d * w + d]) / 4; q[i] = Math.max(0, (Math.hypot(a - b, 2 * c) - a - b) / 2); }
+    const loc = gauss(q.map((v) => v * v), w, h, Math.round(12 * k)); for (let i = 0; i < n; i++) q[i] /= Math.sqrt(loc[i]) + 0.5;
+    const m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = q[i] > 0.75 ? 1 : 0; const F = componentes(m, w, h, 1), alto = new Float32Array(F.tam.length); for (let i = 0; i < n; i++) if (m[i] && q[i] > alto[F.lab[i]]) alto[F.lab[i]] = q[i]; for (let i = 0; i < n; i++) if (m[i] && (alto[F.lab[i]] < 1.7 || F.tam[F.lab[i]] < 18 * k * k)) m[i] = 0;
+    afinarLinea(m, w, h);
+    // fuera los pelitos: puntas de menos de dos grosores que salen de un cruce
+    const vec = (i) => { let c = 0; for (const j of [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1]) if (m[j]) c++; return c; }, tope = Math.round(3.2 * k); for (let i = w + 1; i < n - w - 1; i++) if (m[i] && vec(i) === 1) { const ruta = [i]; let a = i, cruce = false; while (ruta.length <= tope) { const sig = [a - 1, a + 1, a - w, a + w, a - w - 1, a - w + 1, a + w - 1, a + w + 1].filter((j) => m[j] && !ruta.includes(j)); if (sig.length !== 1) { cruce = sig.length > 1; break; } a = sig[0]; if (vec(a) > 2) { cruce = true; break; } ruta.push(a); } if (cruce && ruta.length <= tope) for (const j of ruta) m[j] = 0; }
+    const D = distancia((i) => !m[i], w, h, 1e6), g = 0.95 * k, f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = Math.min(1, Math.max(0, g + 0.5 - D[i])); return gauss(gauss(f, w, h, 1), w, h, Math.max(1, Math.round(0.4 * k)));
+  }
+  // Adelgaza una mancha hasta su línea del medio (Zhang-Suen).
+  function afinarLinea(m, w, h) {
+    let L = []; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) if (m[y * w + x]) L.push(y * w + x); for (let x = 0; x < w; x++) m[x] = m[(h - 1) * w + x] = 0; for (let y = 0; y < h; y++) m[y * w] = m[y * w + w - 1] = 0;
+    for (let hubo = true; hubo;) { hubo = false; for (const v of [0, 1]) { const fuera = []; for (const i of L) { const P = [m[i - w], m[i - w + 1], m[i + 1], m[i + w + 1], m[i + w], m[i + w - 1], m[i - 1], m[i - w - 1]]; let b = 0, a = 0; for (let j = 0; j < 8; j++) { b += P[j]; if (!P[j] && P[(j + 1) % 8]) a++; } if (b < 2 || b > 6 || a !== 1) continue; if (v ? P[0] && P[6] && (P[2] || P[4]) : P[2] && P[4] && (P[0] || P[6])) continue; fuera.push(i); } if (fuera.length) { hubo = true; for (const i of fuera) m[i] = 0; L = L.filter((i) => m[i]); } } }
+  }
+
   /* ---------- dibujo de líneas claras: acrílico grabado, luz de canto ---------- */
   // Cada punto se compara con su alrededor, no con toda la foto: la línea grabada sale aunque la luz cambie de color o de fuerza.
   async function procesarTrazos(foto, op) {
@@ -1484,6 +1530,8 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     for (let i = 0; i < n; i++) T[i] = fino[i] - medio[i]; const fuerza = gauss(T.map((v) => v * v), w, h, R * 4), z = Float32Array.from({ length: 4000 }, (_, i) => fuerza[Math.floor((i * n) / 4000)]).sort(), piso = Math.max(3, Math.sqrt(z[3600]) * 0.3);
     const campo = new Float32Array(n), m = new Uint8Array(n); for (let i = 0; i < n; i++) { const e = T[i] / Math.max(piso, Math.sqrt(fuerza[i])); campo[i] = Math.min(1, Math.max(0, 0.5 + (e - (op.corte || 0.45)) * 0.7)); }
     const suave = gauss(campo, w, h, 1); for (let i = 0; i < n; i++) m[i] = suave[i] > 0.5 ? 1 : 0;
+    // en una foto chica las líneas grabadas miden 2 o 3 puntos: se sigue el lomo de cada una y se dibuja con un solo grosor
+    if (!op.trazo && foto.width * foto.height < 250000) { const f = lomos(V, w, h, k); for (let i = 0; i < n; i++) { suave[i] = f[i]; m[i] = f[i] > 0.5 ? 1 : 0; } }
     // quedan los trazos largos; fuera motas y ruido
     const F = componentes(m, w, h, 1), caja = F.tam.map(() => [w, h, 0, 0]), luz = new Float32Array(F.tam.length); for (let i = 0; i < n; i++) if (m[i]) { const q = caja[F.lab[i]], x = i % w, y = (i / w) | 0; if (x < q[0]) q[0] = x; if (y < q[1]) q[1] = y; if (x > q[2]) q[2] = x; if (y > q[3]) q[3] = y; if (T[i] > luz[F.lab[i]]) luz[F.lab[i]] = T[i]; }
     // una raya recta que llega a la orilla de la foto es el canto de la mesa o del estante, no parte del dibujo; tampoco sus pedazos en la misma línea
