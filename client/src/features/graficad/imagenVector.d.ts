@@ -28,6 +28,8 @@ export interface Capa {
   color: [number, number, number];
   /** Hueco o pieza del mismo color del fondo. */
   encerrado: boolean;
+  /** Se graba, no se corta (lo dibujado en una placa transparente). */
+  grabar?: boolean;
   vector: Vector;
 }
 
@@ -60,6 +62,8 @@ export interface Resultado {
   dudoso?: boolean;
   /** Cómo se vectorizó: «logo» pasa solo a «letrero» cuando es una foto con pared. */
   modo?: Modo;
+  /** Placa transparente (cristal, acrílico): borde, base si se ve, y grabado por separado. */
+  placa?: 'base' | 'sola';
   /** La imagen es muy chica: las letras finas pueden salir cortadas. */
   chica: boolean;
 }

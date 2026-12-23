@@ -4,7 +4,7 @@ import { AMBER, TEXTO_PRIMARIO, TEXTO_SECUNDARIO } from '../../lib/tema';
 import { Boton } from '../../components/ui';
 import { llamarBackend } from '../../lib/backend';
 import { formatoNumero } from './tarifas';
-import { Imagen, type Capa, type Esquina, type Modo, type Resultado, type Toque } from './imagenVector.js';
+import { Imagen, type Capa, type Esquina, type Modo, type Resultado, type Toque, type Vector } from './imagenVector.js';
 
 // Taller de imagen: de la foto del cliente sale un DXF medido. Primero se dice
 // qué se quiere de la imagen; después se toma solo eso, se pone de frente, se
@@ -221,7 +221,7 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
       setDeforma(mejorada && clase !== 'armado' ? await Imagen.ubicarSobre(base, r.vector, { tenues }) : 0);
       const visibles = r.capas?.filter((c) => !c.encerrado) ?? [];
       setElegidas(visibles.length ? visibles : r.capas ?? []);
-      if (clase === 'lineas') setTrabajo('grabar'); else if (clase !== 'logo' && clase !== 'letrero') setTrabajo('calado');
+      if (r.placa) setTrabajo('grabar_recortar'); else if (clase === 'lineas') setTrabajo('grabar'); else if (clase !== 'logo' && clase !== 'letrero') setTrabajo('calado');
       setRes(r);
       setVerFoto(false);
     } catch (e) {
@@ -332,8 +332,13 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
   const bloqueado = problema !== '';
   const conDudas = !bloqueado && !!res?.bn && res.bn.dudoso >= 0.02 && res.bn.zonas.length > 1;
   const v = bloqueado ? undefined : res?.vector;
-  const grabadoMin = v && (trabajo === 'grabar' || trabajo === 'grabar_recortar') ? Math.round((v.rasterMM / VELOCIDAD_GRABADO / 60) * 10) / 10 : 0;
-  const corteM = !v || trabajo === 'grabar' ? 0 : (trabajo === 'calado' ? v.largoTotalMM : v.exterior.largoMM) / 1000;
+  // En una placa transparente cada pieza ya dice si se corta o se graba.
+  const placa = res?.placa ? v?.capas : undefined;
+  const sumar = (piezas: Capa[], cuanto: (x: Vector) => number) => piezas.reduce((s, c) => s + cuanto(c.vector), 0);
+  const rasterMM = !v ? 0 : placa ? sumar(placa.filter((c) => c.grabar), (x) => x.rasterMM) : trabajo === 'grabar' || trabajo === 'grabar_recortar' ? v.rasterMM : 0;
+  const grabadoMin = Math.round((rasterMM / VELOCIDAD_GRABADO / 60) * 10) / 10;
+  const nCorte = placa ? placa.filter((c) => !c.grabar).length : v?.exterior.n ?? 0;
+  const corteM = !v ? 0 : placa ? sumar(placa.filter((c) => !c.grabar), (x) => x.largoTotalMM) / 1000 : trabajo === 'grabar' ? 0 : (trabajo === 'calado' ? v.largoTotalMM : v.exterior.largoMM) / 1000;
 
   // Lo que se corta por separado baja en un archivo por pieza.
   const sueltas = useMemo(() => (res && !bloqueado ? res.vector.capas ?? Imagen.figuras(res.vector, res.modo === 'lineas') : []), [res, bloqueado]);
@@ -353,11 +358,12 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
     setError('');
     try {
       const nombre = `${archivo.name.replace(/\.[^.]+$/, '')}_${Math.round(v.anchoMM / 10)}cm`;
-      const corte = trabajo === 'silueta' || trabajo === 'grabar_recortar' ? { ...v, formas: v.formas.filter((f) => f.nivel === 0) } : v;
+      const aCortar = placa?.filter((c) => !c.grabar) ?? [];
+      const corte = aCortar.length ? { ...v, capas: aCortar } : trabajo === 'silueta' || trabajo === 'grabar_recortar' ? { ...v, formas: v.formas.filter((f) => f.nivel === 0) } : v;
       await onUsar({
         dxf: new File([Imagen.dxf(corte)], `${nombre}.dxf`, { type: 'application/dxf' }),
         referencia: await aJpg(res.mejorada, `${nombre}.jpg`),
-        trabajo,
+        trabajo: placa ? (!aCortar.length ? 'grabar' : grabadoMin ? 'grabar_recortar' : 'calado') : trabajo,
         grabadoMin,
         esmerilado: modo === 'esmerilado',
       });
@@ -495,7 +501,7 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
             </div>
             {res.capas && (
               <div className="flex flex-col gap-1">
-                <span>Piezas encontradas. Dejá marcadas las que se van a cortar:</span>
+                <span>Piezas encontradas. Dejá marcadas las que van:</span>
                 {res.capas.map((c) => (
                   <div key={c.nombre} className="flex items-center gap-2" style={{ color: TEXTO_PRIMARIO }}>
                     <input type="checkbox" aria-label={`Cortar ${c.nombre}`} checked={elegidas.includes(c)} onChange={() => alternarCapa(c)} disabled={!!ocupado} />
@@ -505,15 +511,16 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
                 ))}
               </div>
             )}
-            {!conIA && (res.modo === 'letrero' || res.modo === 'lineas' || res.modo === 'tocar') && <span style={{ color: AMBER }}>{res.modo === 'letrero' ? 'Se sacaron las letras y figuras de la foto, sin la pared.' : res.modo === 'lineas' ? 'Son las líneas de grabado; el contorno de corte de la lámina no está incluido.' : 'Salió directo de la foto.'} Revisá que no falte ni sobre nada; si falta algo, usá los pasos de ChatGPT.</span>}
-            {(modo === 'logo' || modo === 'letrero' || modo === 'lineas') && <div role="group" aria-label="Qué se hace con el diseño" className="flex gap-2 flex-wrap">
+            {res.placa && <span style={{ color: AMBER }}><b>Es una placa transparente.</b> El borde del cristal{res.placa === 'base' ? ', la base' : ''} y el grabado salen por separado: el grabado se graba y lo demás se corta.{res.placa === 'base' && ' El fondo de la base es supuesto (la foto no alcanza para medirlo) y no lleva ranura: medilos antes de cortar. El ancho que escribiste es el de la pieza más ancha.'}</span>}
+            {!conIA && !res.placa && (res.modo === 'letrero' || res.modo === 'lineas' || res.modo === 'tocar') && <span style={{ color: AMBER }}>{res.modo === 'letrero' ? 'Se sacaron las letras y figuras de la foto, sin la pared.' : res.modo === 'lineas' ? 'Son las líneas de grabado; el contorno de corte de la lámina no está incluido.' : 'Salió directo de la foto.'} Revisá que no falte ni sobre nada; si falta algo, usá los pasos de ChatGPT.</span>}
+            {!res.placa && (modo === 'logo' || modo === 'letrero' || modo === 'lineas') && <div role="group" aria-label="Qué se hace con el diseño" className="flex gap-2 flex-wrap">
               {(Object.keys(TRABAJOS) as Trabajo[]).map((t) => (
                 <Boton key={t} tamano="sm" variante={t === trabajo ? 'primario' : 'secundario'} aria-pressed={t === trabajo} onClick={() => setTrabajo(t)}>{TRABAJOS[t]}</Boton>
               ))}
             </div>}
             <div className="rounded-lg px-3 py-2 tabular-nums" style={{ backgroundColor: 'var(--surface-2)' }}>
               <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(v.anchoMM / 10, 1)} × {formatoNumero(v.altoMM / 10, 1)} cm</b>
-              {corteM > 0 && <> · <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(corteM)} m</b> de corte · {v.exterior.n} pieza{v.exterior.n === 1 ? '' : 's'}</>}
+              {corteM > 0 && <> · <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(corteM)} m</b> de corte · {nCorte} pieza{nCorte === 1 ? '' : 's'}</>}
               {grabadoMin > 0 && <> · ≈ <b style={{ color: TEXTO_PRIMARIO }}>{formatoNumero(grabadoMin, 1)} min</b> de grabado (estimado a {VELOCIDAD_GRABADO} mm/s)</>}
               {trabajo === 'calado' && v.islas.n > 0 && <div style={{ color: AMBER }}>{v.islas.n} pieza{v.islas.n === 1 ? ' queda' : 's quedan'} suelta{v.islas.n === 1 ? '' : 's'} dentro de un hueco.</div>}
               {conDudas && <div role="alert" style={{ color: AMBER }}><b>Revisá los círculos naranjas:</b> ahí el borde del diseño es dudoso.</div>}

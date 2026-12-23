@@ -98,6 +98,12 @@ El cotizador del celular vive en `graficad-web/cotizador`. Para unirlo al CRM: *
 - El enlace lleva la dirección y la clave pública de Supabase, que ya están en la página del CRM. Los permisos los hace cumplir la base.
 - Las fotos y diseños adjuntos suben a `media/cotizaciones/<empresa>/celular/` y se ven en el detalle. Si una foto falla, la cotización sube igual y la foto se reintenta.
 
+### Cambios del vectorizado (v0.17, 23/12/2026)
+- **Piezas tapadas:** el borde escondido (la guirnalda detrás del nombre y el listón) sigue el dibujo que se ve en el resto.
+- **Letreros de metal:** las hojas con brillo salen enteras y cada color sale como pieza. Una molécula se reconoce por sus bolas y sale aparte.
+- **Líneas grabadas:** no entran las rayas largas que llegan a la orilla de la foto (mesa, estante).
+- **Placa transparente:** con la foto de frente se reconoce sola. Salen el borde (rectas exactas), la base y el grabado; el borde y la base se cobran como corte y el grabado como grabado. El fondo de la base es supuesto y no lleva ranura.
+
 ### Cambios del vectorizado (v0.16, 22/12/2026)
 
 - **De frente solo**: se tocan 4 puntos alrededor del diseño y se endereza con sus propias líneas. Si no queda derecho, hay un botón para usar las 4 esquinas exactas.
