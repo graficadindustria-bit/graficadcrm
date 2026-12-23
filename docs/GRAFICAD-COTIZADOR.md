@@ -132,3 +132,13 @@ El cotizador del celular vive en `graficad-web/cotizador`. Para unirlo al CRM: *
 - **Pieza en una foto**: se toca el material de la pieza y se marca lo que no va.
 - **Piezas encimadas**: la de abajo se completa donde la tapa otra. Cada pieza lleva nombre y baja en su propio SVG y DXF (ZIP).
 - **Falta ChatGPT** cuando hay brillo, reflejos, texto muy chico o foto oscura (Vanity, Next, Orientate, Sánchez). Si hay algo detrás de un acrílico, puede salir en el vector.
+
+### Cambios del vectorizado (v0.22, 23/12/2026, en borrador, sin publicar)
+Pedido del usuario: mejorar la imagen antes de vectorizar, separar sombra y canto del logo, y dibujos (corona YBZ, alas de Vanity) con criterio de diseñador.
+- **Primero se mejora la imagen** (`limpiarDibujos`): en las figuras grandes de metal se separan cara, canto, ranura y sombra por color, y recién ahí se busca el borde. La pestaña «Mejorada» del celular muestra esa imagen (`imagenLimpia`).
+- **Dibujo de diseñador** (`dibujosExactos`): puntas filosas, pocas curvas suaves y círculos exactos. Si la figura es pareja, se dibuja una mitad y la otra es su reflejo.
+- **Esquinas marcadas distinto**: se probó corriendo un poco las 4 esquinas. Vanity (8 variantes) y YBZ (6) salen enteros. Ninguna figura se pierde al redibujarla: si lo nuevo no la cubre, queda como estaba.
+- **«Logo o letras»** pasa solo a letrero también cuando el resultado común sale dudoso (YBZ).
+- Coincidencia con un borde de la foto a 2,5 px o menos: YBZ 97,1 %, Next 95,0 %, Vanity 80,9 %. Meta: 99 %. En la corona la simetría pesa más que copiar la foto torcida.
+- Pendiente: llama de Next (punta, gancho, corte gris/azul); letra original de Vanity; una mancha chica bajo la corona y un resto en la banda, cada uno en 1 de 6 variantes de esquinas.
+
