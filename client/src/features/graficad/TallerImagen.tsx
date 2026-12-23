@@ -189,17 +189,26 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
     setRes(null);
   };
 
-  const marcar = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const marcar = async (e: React.MouseEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     if (tocando && foto) return setToques([...toques, { x: ((e.clientX - r.left) / r.width) * foto.width, y: ((e.clientY - r.top) / r.height) * foto.height, fuera: noVa }]);
     if (!esquinas || !original) return;
     const nuevas: Esquina[] = [...esquinas, [((e.clientX - r.left) / r.width) * original.width, ((e.clientY - r.top) / r.height) * original.height]];
     if (nuevas.length < 4) return setEsquinas(nuevas);
     const frente = Imagen.frontal(original, nuevas);
-    cambiarFoto(frente?.lienzo ?? Imagen.enderezar(original, nuevas));
-    setAMano(frente ? nuevas : null);
-    setDeFrente(true);
     setEsquinas(null);
+    setOcupado('vector');
+    await respiro();
+    try {
+      const recta = frente?.lienzo ?? Imagen.enderezar(original, nuevas);
+      cambiarFoto((await Imagen.nivelar(recta))?.lienzo ?? recta);
+      setAMano(nuevas);
+      setDeFrente(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo enderezar esa parte.');
+    } finally {
+      setOcupado('');
+    }
   };
   const usarEntera = () => { setAMano(null); setOriginal(entera); setMarca(null); setDeFrente(false); cambiarFoto(entera); };
 
@@ -268,7 +277,8 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
       const a = await pedirIA<Analisis>('analizar', { imagen: reducir(original), pedido: observacion });
       if (!a.encontrado) throw new Error(`Claude no encontró lo que pide la observación. ${a.motivo}`.trim());
       const puntos = a.esquinas.map(({ x, y }): Esquina => [x * original.width, y * original.height]);
-      const frente = Imagen.frontal(original, puntos)?.lienzo ?? Imagen.enderezar(original, puntos);
+      const recta = Imagen.frontal(original, puntos)?.lienzo ?? Imagen.enderezar(original, puntos);
+      const frente = (await Imagen.nivelar(recta))?.lienzo ?? recta;
       const clase = modoElegido ? modo : a.modo;
       setFoto(frente);
       setDeFrente(true);

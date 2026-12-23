@@ -94,6 +94,8 @@ export const Imagen: {
   enderezar(foto: HTMLCanvasElement, esquinas: Esquina[]): HTMLCanvasElement;
   /** Pone la foto de frente sola, con las líneas del diseño. `zona`: 4 puntos alrededor. null = no hay líneas suficientes. */
   frontal(foto: HTMLCanvasElement, zona: Esquina[]): { lienzo: HTMLCanvasElement; giro: number } | null;
+  /** Segunda pasada para ponerla de frente, con los renglones de letras. null = ya estaba derecha. */
+  nivelar(foto: HTMLCanvasElement): Promise<{ lienzo: HTMLCanvasElement } | null>;
   /** Vectoriza según la clase de trabajo. `limpia`: imagen ya redibujada por ChatGPT. */
   hacer(foto: HTMLCanvasElement, modo: Modo, op: OpcionesVector, limpia?: boolean): Promise<Resultado>;
   /** Figuras sueltas de un mismo vector. Vacío si es una sola. */

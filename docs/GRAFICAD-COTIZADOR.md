@@ -142,3 +142,12 @@ Pedido del usuario: mejorar la imagen antes de vectorizar, separar sombra y cant
 - Coincidencia con un borde de la foto a 2,5 px o menos: YBZ 97,1 %, Next 95,0 %, Vanity 80,9 %. Meta: 99 %. En la corona la simetría pesa más que copiar la foto torcida.
 - Pendiente: llama de Next (punta, gancho, corte gris/azul); letra original de Vanity; una mancha chica bajo la corona y un resto en la banda, cada uno en 1 de 6 variantes de esquinas.
 
+## v0.23 — de frente del todo, curvas leves y separación uniforme (23/12/2026)
+
+- `Imagen.nivelar`: segunda pasada para poner la foto de frente. Mide si los renglones de letras crecen o se inclinan de un lado a otro y lo corrige. Si ya está derecha no toca nada. Mientras trabaja, el botón de vectorizar espera.
+- Figuras parejas (corona): el dibujo se asienta sobre el borde de la cara en los dos lados a la vez, sin tomar el canto. Un costado casi recto con una curva leve se dibuja con su curva hasta la bola.
+- Cintas: cuatro esquinas, bordes largos en arco limpio y puntas rectas. El cuerpo de al lado copia su curva, para que la franja quede del mismo ancho.
+- `emparejar`: donde dos bordes van juntos, la separación es uniforme hasta la esquina.
+- Las puntas agudas se completan aunque la foto las redondee.
+- Pruebas: celular y CRM sin fallas, 97 imágenes sin cambios, letras de Next idénticas. Coincidencia a 2,5 px o menos: YBZ 97,1 %, Next 94,8 %, Vanity 82,5 %.
+- Pendiente: llama de Next; letra original de Vanity.
