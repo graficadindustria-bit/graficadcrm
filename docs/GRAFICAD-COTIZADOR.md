@@ -98,6 +98,14 @@ El cotizador del celular vive en `graficad-web/cotizador`. Para unirlo al CRM: *
 - El enlace lleva la dirección y la clave pública de Supabase, que ya están en la página del CRM. Los permisos los hace cumplir la base.
 - Las fotos y diseños adjuntos suben a `media/cotizaciones/<empresa>/celular/` y se ven en el detalle. Si una foto falla, la cotización sube igual y la foto se reintenta.
 
+### Cambios del vectorizado (v0.20, 23/12/2026)
+
+- **Rectas rectas, curvas suaves** (`disenar`): en los letreros, cada contorno se dibuja con la menor cantidad de rectas exactas y curvas suaves que siguen la foto. Solo hay esquina donde el borde dobla de golpe. `ovalo`: círculos y óvalos exactos. `paralelas`: lados casi paralelos quedan paralelos. `poligono` ya no copia escalones de sombra (cruce de la X).
+- **Solo la cara** (`soloCara`): si el letrero muestra el canto de las letras hacia un mismo lado, se mide su ancho y se quita. No se aplica en metal con reflejos.
+- **Letras de fuente**: cada letra se acomoda (corrida, ancho, inclinación) sobre la foto, y la familia confirmada en un renglón sirve para el otro.
+- Coincidencia del contorno con un borde de la foto (a 2,5 px o menos): Recanto y Cambas 100 %, YBZ 96,5 %, Next 95,9 %, Vanity 81,4 %. Meta: 99 %.
+- Pendiente: Vanity (la fuente es parecida, no la original; tres bolitas quedan chicas), dibujo de Next (punta de la gota, gancho y nervadura de la hoja) y corte en la banda de la corona YBZ.
+
 ### Cambios del vectorizado (v0.19, 23/12/2026)
 
 - **Letras reconocidas** (`reconocerLetras`): en los letreros, cada renglón de 4 letras o más se compara con 86 estilos de letra de `letras.json` (Google Fonts, licencia libre OFL/Apache). Si todo el renglón se parece lo suficiente, se pone con la forma exacta de esa fuente. Las letras grandes solo se cambian cuando la fuente calza encima o la confirma otro renglón. La pantalla avisa qué fuente se usó y deja volver a las letras de la foto (`fuente: false`).
