@@ -64,7 +64,7 @@ Formatos: DXF de texto (el que importa RDWorks), SVG o PLT, exportados desde Cor
 
 **Subir foto del cliente** hace el vector desde una foto JPG o PNG, en el navegador:
 
-1. Se escribe el ancho real en cm. Si la foto está chueca, **Poner de frente** y se tocan las 4 esquinas.
+1. Se escriben la **observación** (qué se quiere de la imagen, obligatoria) y el ancho real en cm. Si el diseño está en una pared, chueco o junto a otras cosas, **Elegir el diseño y ponerlo de frente** y se tocan las 4 esquinas. Lo que el cliente encerró con marcador se toma solo.
 2. **Mejorar y vectorizar** muestra el contorno en rojo sobre la foto.
 3. Se elige: cortar todo, solo la silueta, grabar y recortar, o solo grabar.
 4. **Usar en la cotización** genera el DXF y lo carga igual que un archivo de corte (metros, minutos, piezas y lámina). La foto mejorada queda como imagen de referencia.
@@ -75,7 +75,10 @@ Las **partes tenues** (colores muy claros o contornos de línea fina) se agregan
 
 El 22/12/2026 se probó con 97 imágenes de trabajos ya hechos, contra el vector final de cada uno: 32 salen bien (en 21 se compararon los metros, con menos de 4 % de diferencia), 27 con diferencias y 38 son fotos.
 
-- **Aviso «No cotices todavía»**: la imagen parece una foto con fondo, sombras u objetos, que también se cuentan en los metros. Hay que limpiarla antes.
+- **Bloqueo**: con una foto sin limpiar, o si el borde se confunde con el fondo, no hay metros ni archivo de corte. Hay que elegir el diseño o pasar por ChatGPT.
+- **¿Qué es?** (la observación lo elige sola, se puede cambiar): logo o letras; solo el borde; piezas separadas por color (una capa del DXF por pieza, y se marca cuáles se cortan); producto armado (panel, base y soportes sueltos, los dibuja ChatGPT); vinilo esmerilado.
+- **Esmerilado**: metros de rollo según el vidrio y el ancho del rollo × precio por metro, más corte y colocación por m². También se puede marcar a mano en el ítem.
+- Antes de usar el vector hay que marcar que se revisó el contorno. Los círculos naranjas señalan bordes dudosos.
 - **Aviso de imagen muy chica**: menos de 800 px de lado mayor.
 - **Lo que todavía no hace**: separar en piezas los colores que se tocan, y ver un nombre blanco sobre fondo blanco.
 
@@ -83,7 +86,7 @@ El 22/12/2026 se probó con 97 imágenes de trabajos ya hechos, contra el vector
 
 **Sin costo extra**, con el ChatGPT de cada uno: descargar la foto (se copian las indicaciones), pegarlas en ChatGPT y subir la imagen que devuelve. El vector se dibuja sobre la foto original para ver si algo cambió, y avisa si la proporción se movió más de 3 %. «Recordar para todos los trabajos» suma la corrección a las indicaciones siguientes, también en el celular (se guarda con las tarifas; solo supervisor y dueño).
 
-**Automático, con costo por imagen** (apagado): aparece solo si el servidor tiene `OPENAI_API_KEY`. ChatGPT mejora, Claude (`ANTHROPIC_API_KEY`) compara con la original y el programa de siempre traza y mide. Las claves van en los secretos del repositorio. Tope: 40 imágenes por día (`IA_IMAGENES_POR_DIA`).
+**Automático, con costo por imagen** (apagado): aparece solo si el servidor tiene `OPENAI_API_KEY` y `ANTHROPIC_API_KEY`. Sin probar todavía con claves reales. Claude (`ANTHROPIC_API_KEY`, también obligatoria) ubica en la foto lo que pide la observación y la app lo pone de frente, ChatGPT lo redibuja, Claude compara con la original y el programa de siempre traza y mide. Las claves van en los secretos del repositorio. Tope: 40 imágenes por día (`IA_IMAGENES_POR_DIA`).
 
 ## Enlace con el cotizador del celular
 
