@@ -97,3 +97,12 @@ El cotizador del celular vive en `graficad-web/cotizador`. Para unirlo al CRM: *
 - «Pagó anticipo» y «Rechazada» vuelven al teléfono. Si los dos cambiaron el estado, vale el del CRM.
 - El enlace lleva la dirección y la clave pública de Supabase, que ya están en la página del CRM. Los permisos los hace cumplir la base.
 - Las fotos y diseños adjuntos suben a `media/cotizaciones/<empresa>/celular/` y se ven en el detalle. Si una foto falla, la cotización sube igual y la foto se reintenta.
+
+### Cambios del vectorizado (v0.16, 22/12/2026)
+
+- **De frente solo**: se tocan 4 puntos alrededor del diseño y se endereza con sus propias líneas. Si no queda derecho, hay un botón para usar las 4 esquinas exactas.
+- **Letras o logo en una pared**: salen las letras y figuras sin el muro.
+- **Dibujo de líneas grabado** (lámparas): da las líneas de grabado; el contorno de corte de la lámina no está incluido.
+- **Pieza en una foto**: se toca el material de la pieza y se marca lo que no va.
+- **Piezas encimadas**: la de abajo se completa donde la tapa otra. Cada pieza lleva nombre y baja en su propio SVG y DXF (ZIP).
+- **Falta ChatGPT** cuando hay brillo, reflejos, texto muy chico o foto oscura (Vanity, Next, Orientate, Sánchez). Si hay algo detrás de un acrílico, puede salir en el vector.

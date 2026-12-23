@@ -32,7 +32,10 @@ export interface Capa {
 }
 
 /** Qué clase de trabajo es: cambia cómo se vectoriza y qué se le pide a ChatGPT. */
-export type Modo = 'logo' | 'borde' | 'colores' | 'armado' | 'esmerilado';
+export type Modo = 'logo' | 'letrero' | 'lineas' | 'tocar' | 'borde' | 'colores' | 'armado' | 'esmerilado';
+
+/** Punto tocado sobre la foto, en píxeles. `fuera`: marca algo que no va. */
+export interface Toque { x: number; y: number; fuera: boolean }
 
 export interface Resultado {
   mejorada: HTMLCanvasElement;
@@ -55,6 +58,8 @@ export interface Resultado {
   foto: boolean;
   /** El borde se confunde con el fondo: el vector no sirve para cortar. */
   dudoso?: boolean;
+  /** Cómo se vectorizó: «logo» pasa solo a «letrero» cuando es una foto con pared. */
+  modo?: Modo;
   /** La imagen es muy chica: las letras finas pueden salir cortadas. */
   chica: boolean;
 }
@@ -68,12 +73,23 @@ export interface OpcionesVector {
   suave?: number;
   /** false = no buscar partes tenues. */
   tenues?: boolean;
+  /** Ya se eligió el diseño y se puso de frente. */
+  deFrente?: boolean;
+  toques?: Toque[];
 }
 
 export const Imagen: {
   abrir(src: string): Promise<HTMLCanvasElement>;
   /** Esquinas en píxeles: arriba izquierda, arriba derecha, abajo derecha, abajo izquierda. */
   enderezar(foto: HTMLCanvasElement, esquinas: Esquina[]): HTMLCanvasElement;
+  /** Pone la foto de frente sola, con las líneas del diseño. `zona`: 4 puntos alrededor. null = no hay líneas suficientes. */
+  frontal(foto: HTMLCanvasElement, zona: Esquina[]): { lienzo: HTMLCanvasElement; giro: number } | null;
+  /** Vectoriza según la clase de trabajo. `limpia`: imagen ya redibujada por ChatGPT. */
+  hacer(foto: HTMLCanvasElement, modo: Modo, op: OpcionesVector, limpia?: boolean): Promise<Resultado>;
+  /** Figuras sueltas de un mismo vector. Vacío si es una sola. */
+  figuras(v: Vector, lineas?: boolean): Capa[];
+  /** ZIP con el SVG y el DXF de cada pieza. */
+  archivosPorPieza(piezas: Capa[], base: string): Blob;
   procesar(foto: HTMLCanvasElement, op: OpcionesVector): Promise<Resultado>;
   /** Una pieza por color. */
   procesarPiezas(foto: HTMLCanvasElement, op: OpcionesVector): Promise<Resultado>;
@@ -89,7 +105,7 @@ export const Imagen: {
   modoPedido(texto: string): Modo | null;
   /** 'foto' = trae fondo u objetos; 'borde' = el contorno no se distingue; '' = sirve para cortar. */
   problema(r: Resultado, deFrente: boolean): '' | 'foto' | 'borde';
-  svg(v: Vector, modo?: 'relleno' | 'corte'): string;
+  svg(v: Vector, modo?: 'relleno' | 'corte' | 'lineas'): string;
   /** Alinea el vector con otra versión de la imagen. Devuelve cuánto cambió la proporción (0 = igual). */
   ubicarSobre(foto: HTMLCanvasElement, v: Vector, op?: Pick<OpcionesVector, 'tenues'>): Promise<number>;
   dxf(v: Vector): string;

@@ -85,7 +85,7 @@ const Analisis = z.object({
   encontrado: z.boolean().describe('true si lo que pide la observación se ve en la imagen'),
   motivo: z.string().describe('Si no se encontró o hay dudas, qué falta aclarar, en una frase. Vacío si está claro.'),
   esquinas: z.array(Punto).describe('Las 4 esquinas del rectángulo que contiene SOLO lo pedido, siguiendo la perspectiva de la pared o pieza donde está: arriba izquierda, arriba derecha, abajo derecha, abajo izquierda. Valores de 0 a 1 sobre el ancho y el alto de la imagen. Dejá un margen chico para no cortar nada.'),
-  modo: z.enum(['logo', 'borde', 'colores', 'armado', 'esmerilado']).describe('logo = letras y figuras; borde = solo el contorno exterior de la pieza; colores = piezas separadas que van encimadas; armado = producto de varias piezas que se ensamblan; esmerilado = vinilo para vidrio'),
+  modo: z.enum(['logo', 'lineas', 'borde', 'colores', 'armado', 'esmerilado']).describe('logo = letras y figuras; lineas = dibujo de líneas grabado en acrílico o vidrio (lámparas); borde = solo el contorno exterior de la pieza; colores = piezas separadas que van encimadas; armado = producto de varias piezas que se ensamblan; esmerilado = vinilo para vidrio'),
   indicacion: z.string().describe('Qué tiene que dibujar el diseñador y qué tiene que dejar afuera, en una o dos frases concretas'),
 });
 export type AnalisisImagen = z.infer<typeof Analisis>;

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { AMBER, TEXTO_PRIMARIO, TEXTO_SECUNDARIO } from '../../lib/tema';
 import { Boton } from '../../components/ui';
 import { llamarBackend } from '../../lib/backend';
 import { formatoNumero } from './tarifas';
-import { Imagen, type Capa, type Esquina, type Modo, type Resultado } from './imagenVector.js';
+import { Imagen, type Capa, type Esquina, type Modo, type Resultado, type Toque } from './imagenVector.js';
 
 // Taller de imagen: de la foto del cliente sale un DXF medido. Primero se dice
 // qué se quiere de la imagen; después se toma solo eso, se pone de frente, se
@@ -34,8 +34,11 @@ const TRABAJOS: Record<Trabajo, string> = {
 };
 const MODOS: Record<Modo, string> = {
   logo: 'Logo o letras',
+  letrero: 'Letras o logo en una pared (foto)',
+  lineas: 'Dibujo de líneas grabado (lámparas, acrílico)',
+  tocar: 'Pieza en una foto: la toco yo',
   borde: 'Solo el borde de la pieza',
-  colores: 'Piezas separadas por color',
+  colores: 'Piezas separadas, una encima de otra',
   armado: 'Producto armado (varias piezas)',
   esmerilado: 'Vinilo esmerilado',
 };
@@ -104,6 +107,9 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
   const [elegidas, setElegidas] = useState<Capa[]>([]);
   const [marca, setMarca] = useState<{ toca: boolean } | null>(null);
   const [deFrente, setDeFrente] = useState(false); // se marcaron las 4 esquinas
+  const [aMano, setAMano] = useState<Esquina[] | null>(null); // los 4 puntos, por si no quedó derecho
+  const [toques, setToques] = useState<Toque[]>([]);
+  const [noVa, setNoVa] = useState(false);
   const [revisado, setRevisado] = useState(false);
   const [ocupado, setOcupado] = useState<'' | 'vector' | 'analizar' | 'usar' | 'chatgpt' | 'claude' | 'nota'>('');
   const [conIA, setConIA] = useState<HTMLCanvasElement | null>(null); // la que devolvió ChatGPT
@@ -140,6 +146,7 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
   }, []);
 
   const problema = res ? Imagen.problema(res, deFrente) : '';
+  const tocando = modo === 'tocar' && !esquinas && !res && !conIA;
   // Vista: la foto, las esquinas que se van marcando, o el vector sobre la foto.
   useEffect(() => {
     const c = lienzo.current;
@@ -153,31 +160,44 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
     c.height = Math.round(vista.height * k);
     const g = c.getContext('2d')!;
     g.drawImage(vista, 0, 0, c.width, c.height);
+    if (tocando) toques.forEach((t) => {
+      g.beginPath();
+      g.arc(t.x * k, t.y * k, c.width / 80, 0, 2 * Math.PI);
+      g.fillStyle = t.fuera ? '#ff1a1a' : '#19c25b';
+      g.fill();
+      g.strokeStyle = '#fff';
+      g.lineWidth = 3;
+      g.stroke();
+    });
     g.fillStyle = '#ff1a1a';
     esquinas?.forEach(([x, y]) => {
       g.beginPath();
       g.arc(x * k, y * k, c.width / 90, 0, 2 * Math.PI);
       g.fill();
     });
-  }, [original, foto, esquinas, res, problema, verFoto, conIA]);
+  }, [original, foto, esquinas, res, problema, verFoto, conIA, tocando, toques]);
 
   const cambiarFoto = (c: HTMLCanvasElement | null) => {
     setFoto(c);
     setConIA(null);
     setRevision(null);
+    setToques([]);
     setRes(null);
   };
 
   const marcar = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!esquinas || !original) return;
     const r = e.currentTarget.getBoundingClientRect();
+    if (tocando && foto) return setToques([...toques, { x: ((e.clientX - r.left) / r.width) * foto.width, y: ((e.clientY - r.top) / r.height) * foto.height, fuera: noVa }]);
+    if (!esquinas || !original) return;
     const nuevas: Esquina[] = [...esquinas, [((e.clientX - r.left) / r.width) * original.width, ((e.clientY - r.top) / r.height) * original.height]];
     if (nuevas.length < 4) return setEsquinas(nuevas);
-    cambiarFoto(Imagen.enderezar(original, nuevas));
+    const frente = Imagen.frontal(original, nuevas);
+    cambiarFoto(frente?.lienzo ?? Imagen.enderezar(original, nuevas));
+    setAMano(frente ? nuevas : null);
     setDeFrente(true);
     setEsquinas(null);
   };
-  const usarEntera = () => { setOriginal(entera); setMarca(null); setDeFrente(false); cambiarFoto(entera); };
+  const usarEntera = () => { setAMano(null); setOriginal(entera); setMarca(null); setDeFrente(false); cambiarFoto(entera); };
 
   const ancho = Number(anchoCm.replace(',', '.'));
   const observacion = pedido.replace(/\s+/g, ' ').trim();
@@ -188,19 +208,20 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
     return !!f;
   };
 
-  const vectorizar = async (mejorada = conIA, base = foto, clase = modo) => {
+  const vectorizar = async (mejorada = conIA, base = foto, clase = modo, frente = deFrente) => {
     if (!base || falta()) return;
+    if (clase === 'tocar' && !mejorada && !toques.some((t) => !t.fuera)) return setError('Tocá primero la pieza en la foto, sobre su material.');
     setOcupado('vector');
     setRevisado(false);
     await respiro();
     try {
-      const op = { anchoMM: ancho * 10, umbral, invertir, tenues };
+      const op = { anchoMM: ancho * 10, umbral, invertir, tenues, toques, deFrente: frente };
       const imagen = mejorada ?? base;
-      const r = clase === 'borde' ? await Imagen.procesarBorde(imagen, op) : clase === 'colores' ? await Imagen.procesarPiezas(imagen, op) : await Imagen.procesar(imagen, op);
+      const r = await Imagen.hacer(imagen, clase, op, !!mejorada);
       setDeforma(mejorada && clase !== 'armado' ? await Imagen.ubicarSobre(base, r.vector, { tenues }) : 0);
       const visibles = r.capas?.filter((c) => !c.encerrado) ?? [];
       setElegidas(visibles.length ? visibles : r.capas ?? []);
-      if (clase !== 'logo') setTrabajo('calado');
+      if (clase === 'lineas') setTrabajo('grabar'); else if (clase !== 'logo' && clase !== 'letrero') setTrabajo('calado');
       setRes(r);
       setVerFoto(false);
     } catch (e) {
@@ -220,6 +241,15 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
     setRes({ ...res, vector: Imagen.elegir(nuevas, ancho * 10) });
   };
 
+  const nombrar = (c: Capa, nombre: string) => {
+    const n = nombre.trim();
+    if (!res?.capas || !n || res.capas.some((x) => x !== c && x.nombre === n)) return;
+    const nuevo = { ...c, nombre: n };
+    const nuevas = elegidas.map((x) => (x === c ? nuevo : x));
+    setElegidas(nuevas);
+    setRes({ ...res, capas: res.capas.map((x) => (x === c ? nuevo : x)), vector: Imagen.elegir(nuevas, ancho * 10) });
+  };
+
   // Claude ubica lo que pide la observación, se pone de frente solo eso,
   // ChatGPT lo redibuja, el programa de siempre traza y mide, y Claude revisa.
   const conInteligencia = async () => {
@@ -233,7 +263,8 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
     try {
       const a = await pedirIA<Analisis>('analizar', { imagen: reducir(original), pedido: observacion });
       if (!a.encontrado) throw new Error(`Claude no encontró lo que pide la observación. ${a.motivo}`.trim());
-      const frente = Imagen.enderezar(original, a.esquinas.map(({ x, y }): Esquina => [x * original.width, y * original.height]));
+      const puntos = a.esquinas.map(({ x, y }): Esquina => [x * original.width, y * original.height]);
+      const frente = Imagen.frontal(original, puntos)?.lienzo ?? Imagen.enderezar(original, puntos);
       const clase = modoElegido ? modo : a.modo;
       setFoto(frente);
       setDeFrente(true);
@@ -251,7 +282,7 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
         setRevision(r);
         sugerido = r.trabajo;
       } catch (e) { aviso = `Sin revisión de Claude: ${(e as Error).message} Compará vos la imagen con la original.`; }
-      await vectorizar(mejorada, frente, clase);
+      await vectorizar(mejorada, frente, clase, true);
       if (sugerido && clase === 'logo') setTrabajo(sugerido);
       if (aviso) setError(aviso);
     } catch (e) {
@@ -304,6 +335,18 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
   const grabadoMin = v && (trabajo === 'grabar' || trabajo === 'grabar_recortar') ? Math.round((v.rasterMM / VELOCIDAD_GRABADO / 60) * 10) / 10 : 0;
   const corteM = !v || trabajo === 'grabar' ? 0 : (trabajo === 'calado' ? v.largoTotalMM : v.exterior.largoMM) / 1000;
 
+  // Lo que se corta por separado baja en un archivo por pieza.
+  const sueltas = useMemo(() => (res && !bloqueado ? res.vector.capas ?? Imagen.figuras(res.vector, res.modo === 'lineas') : []), [res, bloqueado]);
+  const bajarPiezas = () => {
+    if (!v) return;
+    const base = `${archivo.name.replace(/\.[^.]+$/, '')}_${Math.round(v.anchoMM / 10)}cm`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(Imagen.archivosPorPieza(sueltas, base));
+    a.download = `${base}_piezas.zip`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+
   const usar = async () => {
     if (!res || !v) return;
     setOcupado('usar');
@@ -336,11 +379,11 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
           <button aria-label="Cerrar" onClick={onCerrar} disabled={!!ocupado} className="p-1"><X size={18} /></button>
         </div>
 
-        <canvas ref={lienzo} onClick={marcar} className="mx-auto rounded-lg" style={{ maxWidth: '100%', maxHeight: '46vh', border: '1px solid var(--line)', cursor: esquinas ? 'crosshair' : 'default' }} />
+        <canvas ref={lienzo} onClick={marcar} className="mx-auto rounded-lg" style={{ maxWidth: '100%', maxHeight: '46vh', border: '1px solid var(--line)', cursor: esquinas || tocando ? 'crosshair' : 'default' }} />
 
         {esquinas ? (
           <div className="flex items-center justify-between gap-2 text-[13px]">
-            <span>Tocá la esquina de <b style={{ color: TEXTO_PRIMARIO }}>{ESQUINAS[esquinas.length]}</b> del diseño.</span>
+            <span>Tocá un punto <b style={{ color: TEXTO_PRIMARIO }}>{ESQUINAS[esquinas.length]}</b> del diseño, con un poco de margen. Se pone de frente solo.</span>
             <Boton tamano="sm" onClick={() => setEsquinas(null)}>Cancelar</Boton>
           </div>
         ) : (
@@ -376,9 +419,17 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
                 </select>
               </label>
               <Boton tamano="sm" onClick={() => setEsquinas([])} disabled={!original || !!ocupado}>Elegir el diseño y ponerlo de frente</Boton>
-              {foto !== original && <Boton tamano="sm" variante="fantasma" onClick={() => { cambiarFoto(original); setDeFrente(false); }}>Volver a la foto original</Boton>}
+              {aMano && original && <Boton tamano="sm" variante="fantasma" onClick={() => { cambiarFoto(Imagen.enderezar(original, aMano)); setAMano(null); }} disabled={!!ocupado}>No quedó derecho: usar mis 4 esquinas</Boton>}
+              {foto !== original && <Boton tamano="sm" variante="fantasma" onClick={() => { cambiarFoto(original); setDeFrente(false); setAMano(null); }}>Volver a la foto original</Boton>}
               <Boton tamano="sm" variante="primario" onClick={() => vectorizar()} disabled={!foto || !!ocupado}>{ocupado === 'vector' ? 'Trabajando…' : 'Mejorar y vectorizar'}</Boton>
             </div>
+            {modo === 'tocar' && !conIA && (
+              <div className="flex items-center gap-3 flex-wrap text-[13px]">
+                <span><b style={{ color: TEXTO_PRIMARIO }}>Tocá en la foto el material de la pieza.</b> Si le falta una parte de otro tono, tocala también.</span>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={noVa} onChange={(e) => setNoVa(e.target.checked)} /> Lo que toco NO va</label>
+                {res ? <Boton tamano="sm" onClick={() => setRes(null)} disabled={!!ocupado}>Agregar toques</Boton> : toques.length > 0 && <Boton tamano="sm" variante="fantasma" onClick={() => setToques([])} disabled={!!ocupado}>Borrar los {toques.length} toques</Boton>}
+              </div>
+            )}
             <div className="rounded-lg px-3 py-2.5 flex flex-col gap-2 text-[12.5px]" style={{ backgroundColor: 'var(--surface-2)' }}>
               <span><b style={{ color: TEXTO_PRIMARIO }}>¿Foto o imagen borrosa?</b> Tu ChatGPT dibuja solo lo que pide la observación, de frente y con líneas enteras. Sin costo extra.</span>
               <div className="flex items-center gap-2 flex-wrap">
@@ -446,15 +497,16 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
               <div className="flex flex-col gap-1">
                 <span>Piezas encontradas. Dejá marcadas las que se van a cortar:</span>
                 {res.capas.map((c) => (
-                  <label key={c.nombre} className="flex items-center gap-2" style={{ color: TEXTO_PRIMARIO }}>
-                    <input type="checkbox" checked={elegidas.includes(c)} onChange={() => alternarCapa(c)} disabled={!!ocupado} />
+                  <div key={c.nombre} className="flex items-center gap-2" style={{ color: TEXTO_PRIMARIO }}>
+                    <input type="checkbox" aria-label={`Cortar ${c.nombre}`} checked={elegidas.includes(c)} onChange={() => alternarCapa(c)} disabled={!!ocupado} />
                     <i style={{ width: 20, height: 20, borderRadius: 5, border: '1px solid var(--line-2)', backgroundColor: `rgb(${c.color.join(',')})` }} />
-                    {c.nombre}{c.encerrado && <small style={{ color: TEXTO_SECUNDARIO }}>(hueco o pieza del color del fondo)</small>}
-                  </label>
+                    <input defaultValue={c.nombre} maxLength={30} aria-label="Nombre de la pieza" onBlur={(e) => nombrar(c, e.target.value)} className="rounded-lg px-2 py-1" style={borde} />{c.encerrado && <small style={{ color: TEXTO_SECUNDARIO }}>(hueco o pieza del color del fondo)</small>}
+                  </div>
                 ))}
               </div>
             )}
-            {modo === 'logo' && <div role="group" aria-label="Qué se hace con el diseño" className="flex gap-2 flex-wrap">
+            {!conIA && (res.modo === 'letrero' || res.modo === 'lineas' || res.modo === 'tocar') && <span style={{ color: AMBER }}>{res.modo === 'letrero' ? 'Se sacaron las letras y figuras de la foto, sin la pared.' : res.modo === 'lineas' ? 'Son las líneas de grabado; el contorno de corte de la lámina no está incluido.' : 'Salió directo de la foto.'} Revisá que no falte ni sobre nada; si falta algo, usá los pasos de ChatGPT.</span>}
+            {(modo === 'logo' || modo === 'letrero' || modo === 'lineas') && <div role="group" aria-label="Qué se hace con el diseño" className="flex gap-2 flex-wrap">
               {(Object.keys(TRABAJOS) as Trabajo[]).map((t) => (
                 <Boton key={t} tamano="sm" variante={t === trabajo ? 'primario' : 'secundario'} aria-pressed={t === trabajo} onClick={() => setTrabajo(t)}>{TRABAJOS[t]}</Boton>
               ))}
@@ -476,6 +528,7 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
               <input type="checkbox" checked={revisado} onChange={(e) => setRevisado(e.target.checked)} />
               Revisé que la línea roja sigue el diseño y está completa
             </label>
+            {sueltas.length > 1 && <Boton onClick={bajarPiezas} disabled={!!ocupado || !revisado}>Descargar un archivo por {v.capas ? 'pieza' : 'figura'}: {sueltas.length} (ZIP)</Boton>}
             <Boton variante="primario" onClick={usar} disabled={!!ocupado || !revisado}>{ocupado === 'usar' ? 'Guardando…' : 'Usar en la cotización'}</Boton>
           </div>
         )}
