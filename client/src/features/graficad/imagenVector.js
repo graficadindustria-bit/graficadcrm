@@ -987,7 +987,7 @@ export const Imagen = (() => {
     return { c, e, s: suma2 / n };
   }
   // Círculo u óvalo: si una sola elipse explica todo el borde, se dibuja exacta (cuatro curvas).
-  function ovalo(l, z) {
+  function ovalo(l, z, bn) {
     const n = l.length, area = Math.abs(areaPoli(l)); if (n < 12 || area < 25 * z * z) return null;
     let cx = 0, cy = 0, tot = 0, xx = 0, yy = 0, xy = 0; const pesos = l.map((p, i) => largo(sub(l[(i + 1) % n], l[(i + n - 1) % n])) / 2); l.forEach((p, i) => { cx += p[0] * pesos[i]; cy += p[1] * pesos[i]; tot += pesos[i]; }); cx /= tot; cy /= tot;
     l.forEach((p, i) => { const x = p[0] - cx, y = p[1] - cy; xx += x * x * pesos[i]; yy += y * y * pesos[i]; xy += x * y * pesos[i]; });
@@ -996,6 +996,14 @@ export const Imagen = (() => {
     const f = Math.sqrt(area / (Math.PI * a * b)); a *= f; b *= f; if (Math.abs(a - b) < Math.max(0.035 * a, 0.5 * z)) { a = b = Math.sqrt(a * b); g = 0; } [U, W] = mide();
     let mal = 0, suma2 = 0; for (let i = 0; i < n; i++) { const e = Math.hypot(U[i] / a, W[i] / b), h = Math.abs(e - 1) * Math.hypot(U[i], W[i]) / (e || 1); suma2 += h * h; if (h > mal) mal = h; }
     const r = Math.sqrt(a * b); if (mal > Math.max(1.3 * z, r * 0.055) || Math.sqrt(suma2 / n) > Math.max(0.6 * z, r * 0.022)) return null;
+    if (bn && z === 1) { // el óvalo entero se corre y se agranda hasta quedar sobre el borde que se ve en la foto
+      const { L } = bn.detalle, { w, h } = bn, D = Array.from({ length: 48 }, (_, i) => [Math.cos((i * Math.PI) / 24), Math.sin((i * Math.PI) / 24)]), luz = (x, y) => L[Math.max(0, Math.min(h - 1, Math.floor(y))) * w + Math.max(0, Math.min(w - 1, Math.floor(x)))], p = Math.max(1.5, 1.2 / (bn.escala || 1));
+      const nota = ([x, y, u, v, t]) => { const c = Math.cos(t), q = Math.sin(t), G = D.map(([m, n2]) => { const nx = (m * v * c - n2 * u * q), ny = (m * v * q + n2 * u * c), e = Math.hypot(nx, ny), X = x + u * m * c - v * n2 * q, Y = y + u * m * q + v * n2 * c; return luz(X + (nx / e) * p, Y + (ny / e) * p) - luz(X - (nx / e) * p, Y - (ny / e) * p); }); const s = G.reduce((o, e) => o + e, 0) < 0 ? -1 : 1; return G.reduce((o, e) => o + Math.max(-10, Math.min(30, e * s)), 0) / G.length; };
+      const r0 = Math.sqrt(a * b), ini = [cx, cy, a, b, g], base = nota(ini); let mejor = ini, n0 = base; const prueba = (q) => { if (q[2] < r0 * 0.8 || q[3] < r0 * 0.7 || q[2] > r0 * 1.6 || q[3] > r0 * 1.6 || Math.max(q[2] / q[3], q[3] / q[2]) > 1.35) return; const v = nota(q); if (v > n0) { n0 = v; mejor = q; } };
+      for (let e = 0.8; e <= 1.5; e += 0.05) for (let x = -0.5; x <= 0.5; x += 0.1) for (let y = -0.5; y <= 0.5; y += 0.1) prueba([cx + x * r0, cy + y * r0, r0 * e, r0 * e, 0]);
+      for (let paso = Math.max(1, r0 * 0.06); paso > 0.3; paso /= 1.7) for (let v = 0; v < 4; v++) for (let j = 0; j < 5; j++) for (const s of [1, -1]) prueba(mejor.map((x, k) => (k === j ? x + s * (j === 4 ? paso / r0 : paso) : x)));
+      if (r0 > 12 && n0 > Math.max(8, base * 1.3 + 1)) { [cx, cy, a, b, g] = mejor; if (Math.abs(a - b) < 0.035 * a) a = b = Math.sqrt(a * b); }
+    }
     const K = 0.5522847498, c = Math.cos(g), q = Math.sin(g), en = (u, v) => [cx + u * a * c - v * b * q, cy + u * a * q + v * b * c], S = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     return S.map((A, i) => { const B = S[(i + 1) % 4]; return { c: [en(...A), en(A[0] + K * B[0], A[1] + K * B[1]), en(B[0] + K * A[0], B[1] + K * A[1]), en(...B)] }; });
   }
@@ -1110,7 +1118,7 @@ export const Imagen = (() => {
     const formas = [];
     for (const o of [...lazos, ...(finas ? finas.lazos : [])]) {
       const l = o.l || o, z = o.z || 1, dx = o.x0 || 0, dy = o.y0 || 0;
-      const exacta = bn.detalle && !o.segs && !op.recta ? ovalo(l, z) || poligono(l, z) : null, trazo = bn.detalle && !o.segs && !op.recta && !exacta ? disenar(l, z) : null, segs = o.segs || exacta || trazo ? o.segs || exacta || trazo : o.l ? trazar(l, { ...op, ventana: Math.max(4, Math.round(1.6 * z)), tolRecta: 0.4 + 0.3 * z, tolerancia: 0.4 + 0.25 * z, punta: 1.5 }) : op.recta ? l.map((p, i) => ({ l: [p, l[(i + 1) % l.length]] })) : trazar(l, op); if (!segs) continue;
+      const exacta = bn.detalle && !o.segs && !op.recta ? ovalo(l, z, bn) || poligono(l, z) : null, trazo = bn.detalle && !o.segs && !op.recta && !exacta ? disenar(l, z) : null, segs = o.segs || exacta || trazo ? o.segs || exacta || trazo : o.l ? trazar(l, { ...op, ventana: Math.max(4, Math.round(1.6 * z)), tolRecta: 0.4 + 0.3 * z, tolerancia: 0.4 + 0.25 * z, punta: 1.5 }) : op.recta ? l.map((p, i) => ({ l: [p, l[(i + 1) % l.length]] })) : trazar(l, op); if (!segs) continue;
       // a mm, con origen arriba a la izquierda del diseño
       const aMM = (q) => [(q[0] / z + dx - x0) * mm, (q[1] / z + dy - y0) * mm];
       const s2 = segs.map((s) => (s.l ? { l: s.l.map(aMM) } : { c: s.c.map(aMM) }));

@@ -100,11 +100,11 @@ El cotizador del celular vive en `graficad-web/cotizador`. Para unirlo al CRM: *
 
 ### Cambios del vectorizado (v0.20, 23/12/2026)
 
-- **Rectas rectas, curvas suaves** (`disenar`): en los letreros, cada contorno se dibuja con la menor cantidad de rectas exactas y curvas suaves que siguen la foto. Solo hay esquina donde el borde dobla de golpe. `ovalo`: círculos y óvalos exactos. `paralelas`: lados casi paralelos quedan paralelos. `poligono` ya no copia escalones de sombra (cruce de la X).
+- **Rectas rectas, curvas suaves** (`disenar`): en los letreros, cada contorno se dibuja con la menor cantidad de rectas exactas y curvas suaves que siguen la foto. Solo hay esquina donde el borde dobla de golpe. `ovalo`: círculos y óvalos exactos, corridos hasta el borde que se ve en la foto (v0.21). `paralelas`: lados casi paralelos quedan paralelos. `poligono` ya no copia escalones de sombra (cruce de la X).
 - **Solo la cara** (`soloCara`): si el letrero muestra el canto de las letras hacia un mismo lado, se mide su ancho y se quita. No se aplica en metal con reflejos.
 - **Letras de fuente**: cada letra se acomoda (corrida, ancho, inclinación) sobre la foto, y la familia confirmada en un renglón sirve para el otro.
-- Coincidencia del contorno con un borde de la foto (a 2,5 px o menos): Recanto y Cambas 100 %, YBZ 96,5 %, Next 95,9 %, Vanity 81,4 %. Meta: 99 %.
-- Pendiente: Vanity (la fuente es parecida, no la original; tres bolitas quedan chicas), dibujo de Next (punta de la gota, gancho y nervadura de la hoja) y corte en la banda de la corona YBZ.
+- Coincidencia del contorno con un borde de la foto (a 2,5 px o menos): Recanto y Cambas 100 %, YBZ 96,5 %, Next 95,9 %, Vanity 83,5 %. Meta: 99 %.
+- Pendiente: Vanity (la fuente es parecida, no la original), dibujo de Next (punta de la gota, gancho y nervadura de la hoja) y corte en la banda de la corona YBZ.
 
 ### Cambios del vectorizado (v0.19, 23/12/2026)
 
