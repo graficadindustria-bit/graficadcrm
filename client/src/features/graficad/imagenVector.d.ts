@@ -66,6 +66,8 @@ export interface Resultado {
   placa?: 'base' | 'sola';
   /** La imagen es muy chica: las letras finas pueden salir cortadas. */
   chica: boolean;
+  /** Renglones que se pusieron con una fuente reconocida, y cuál. Hay que compararlos con la foto. */
+  letras?: { texto: string; fuente: string }[];
 }
 
 export interface OpcionesVector {
@@ -80,9 +82,13 @@ export interface OpcionesVector {
   /** Ya se eligió el diseño y se puso de frente. */
   deFrente?: boolean;
   toques?: Toque[];
+  /** false = las letras siguen el borde de la foto, sin reconocer la fuente. */
+  fuente?: boolean;
 }
 
 export const Imagen: {
+  /** Dirección del archivo con las formas de las letras. */
+  letras: string;
   abrir(src: string): Promise<HTMLCanvasElement>;
   /** Esquinas en píxeles: arriba izquierda, arriba derecha, abajo derecha, abajo izquierda. */
   enderezar(foto: HTMLCanvasElement, esquinas: Esquina[]): HTMLCanvasElement;

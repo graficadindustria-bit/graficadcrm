@@ -5,6 +5,10 @@ import { Boton } from '../../components/ui';
 import { llamarBackend } from '../../lib/backend';
 import { formatoNumero } from './tarifas';
 import { Imagen, type Capa, type Esquina, type Modo, type Resultado, type Toque, type Vector } from './imagenVector.js';
+import urlLetras from './letras.json?url';
+
+// Formas de las letras (fuentes libres): solo se bajan cuando la foto tiene renglones de letras.
+Imagen.letras = urlLetras;
 
 // Taller de imagen: de la foto del cliente sale un DXF medido. Primero se dice
 // qué se quiere de la imagen; después se toma solo eso, se pone de frente, se
@@ -208,14 +212,14 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
     return !!f;
   };
 
-  const vectorizar = async (mejorada = conIA, base = foto, clase = modo, frente = deFrente) => {
+  const vectorizar = async (mejorada = conIA, base = foto, clase = modo, frente = deFrente, fuente = true) => {
     if (!base || falta()) return;
     if (clase === 'tocar' && !mejorada && !toques.some((t) => !t.fuera)) return setError('Tocá primero la pieza en la foto, sobre su material.');
     setOcupado('vector');
     setRevisado(false);
     await respiro();
     try {
-      const op = { anchoMM: ancho * 10, umbral, invertir, tenues, toques, deFrente: frente };
+      const op = { anchoMM: ancho * 10, umbral, invertir, tenues, toques, deFrente: frente, fuente };
       const imagen = mejorada ?? base;
       const r = await Imagen.hacer(imagen, clase, op, !!mejorada);
       setDeforma(mejorada && clase !== 'armado' ? await Imagen.ubicarSobre(base, r.vector, { tenues }) : 0);
@@ -512,6 +516,7 @@ export default function TallerImagen({ archivo, reglas, onRecordar, onUsar, onCe
               </div>
             )}
             {res.placa && <span style={{ color: AMBER }}><b>Es una placa transparente.</b> El borde del cristal{res.placa === 'base' ? ', la base' : ''} y el grabado salen por separado: el grabado se graba y lo demás se corta.{res.placa === 'base' && ' El fondo de la base es supuesto (la foto no alcanza para medirlo) y no lleva ranura: medilos antes de cortar. El ancho que escribiste es el de la pieza más ancha.'}</span>}
+            {!!res.letras?.length && <span style={{ color: AMBER }}><b>Reconocí el tipo de letra:</b> {res.letras.map((l) => `«${l.texto}» en ${l.fuente}`).join(', ')}. Puse esas letras con su forma exacta, la más parecida a la foto. Comparalas; si alguna no es igual, <button type="button" className="underline font-semibold" onClick={() => void vectorizar(conIA, foto, modo, deFrente, false)}>dejá las letras como en la foto</button>.</span>}
             {!conIA && !res.placa && (res.modo === 'letrero' || res.modo === 'lineas' || res.modo === 'tocar') && <span style={{ color: AMBER }}>{res.modo === 'letrero' ? 'Se sacaron las letras y figuras de la foto, sin la pared.' : res.modo === 'lineas' ? 'Son las líneas de grabado; el contorno de corte de la lámina no está incluido.' : 'Salió directo de la foto.'} Revisá que no falte ni sobre nada; si falta algo, usá los pasos de ChatGPT.</span>}
             {!res.placa && (modo === 'logo' || modo === 'letrero' || modo === 'lineas') && <div role="group" aria-label="Qué se hace con el diseño" className="flex gap-2 flex-wrap">
               {(Object.keys(TRABAJOS) as Trabajo[]).map((t) => (

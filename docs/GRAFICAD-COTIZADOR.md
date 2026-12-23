@@ -98,6 +98,14 @@ El cotizador del celular vive en `graficad-web/cotizador`. Para unirlo al CRM: *
 - El enlace lleva la dirección y la clave pública de Supabase, que ya están en la página del CRM. Los permisos los hace cumplir la base.
 - Las fotos y diseños adjuntos suben a `media/cotizaciones/<empresa>/celular/` y se ven en el detalle. Si una foto falla, la cotización sube igual y la foto se reintenta.
 
+### Cambios del vectorizado (v0.19, 23/12/2026)
+
+- **Letras reconocidas** (`reconocerLetras`): en los letreros, cada renglón de 4 letras o más se compara con 86 estilos de letra de `letras.json` (Google Fonts, licencia libre OFL/Apache). Si todo el renglón se parece lo suficiente, se pone con la forma exacta de esa fuente. Las letras grandes solo se cambian cuando la fuente calza encima o la confirma otro renglón. La pantalla avisa qué fuente se usó y deja volver a las letras de la foto (`fuente: false`).
+- **Barras, guiones y letras de palo seco** (`poligono`): rectas y esquinas exactas.
+- **Letras chicas sin fuente conocida** (`letrasFinas`): el borde se mide en la foto ampliada, letra por letra.
+- Una figura más oscura que el muro ya no se pierde al marcar las esquinas un poco distinto.
+- Pendiente: con otro encuadre, a Next le quedan sombras alrededor de la molécula; la raya verde sigue ondulada; BORSA no coincide con ninguna fuente y se sigue trazando de la foto.
+
 ### Cambios del vectorizado (v0.18, 23/12/2026)
 - **Letreros de metal:** las figuras salen con el borde parejo, sin las rayitas del canto, y las bolitas que se tocan se separan. Las letras conservan sus esquinas.
 - **Líneas grabadas en fotos chicas:** cada línea se sigue por el medio y sale con un solo grosor.

@@ -839,23 +839,186 @@ export const Imagen = (() => {
 
   /* ---------- vectorizar y medir ---------- */
   // bn: resultado de blancoNegro. op: { anchoMM (obligatorio), suave (px), tolerancia, anguloEsquina, intervaloMM, sobrecarreraMM }
+  // Letras chicas de un letrero (menos de 70 px de alto en la foto): seguir su borde las deforma. Se comparan con letras de verdad
+  // (letras.json, fuentes libres) y, si TODO el renglón coincide con una, se ponen con su forma exacta y en su sitio.
+  // Las letras grandes sí muestran su forma: solo se cambian cuando la fuente calza encima de cada una.
+  let abecedario = null;
+  const ALTO_CHICA = 70, CELDA = 40, DENTRO = 32;
+  const REDONDAS = ["Nunito", "Quicksand", "Comfortaa"]; // en una foto borrosa toda punta parece redonda
+  async function traerLetras() { abecedario ??= fetch(Imagen.letras).then((x) => (x.ok ? x.json() : null)).catch(() => null); const f = await abecedario; if (!f) abecedario = null; return f; }
+  function normal(v) { let a = 0, b = 0; for (const x of v) a += x; a /= v.length; for (let i = 0; i < v.length; i++) { v[i] -= a; b += v[i] * v[i]; } b = Math.sqrt(b) || 1; for (let i = 0; i < v.length; i++) v[i] /= b; return v; }
+  const parecido = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+  // cada letra de la fuente, estirada a la misma celda y con la borrosidad de la foto
+  function moldes(F, borroso) {
+    const cs = Object.keys(F.g), c = lienzo(CELDA * 10, CELDA * Math.ceil(cs.length / 10)), g = ctx(c), k = (CELDA - DENTRO) / 2; g.fillStyle = "#000"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#fff";
+    cs.forEach((q, i) => { const [x0, y0, x1, y1, d] = F.g[q], sx = DENTRO / (x1 - x0), sy = DENTRO / (y1 - y0); g.setTransform(sx, 0, 0, -sy, (i % 10) * CELDA + k - x0 * sx, ((i / 10) | 0) * CELDA + k + y1 * sy); g.fill(new Path2D(d)); });
+    g.setTransform(1, 0, 0, 1, 0, 0); const D = g.getImageData(0, 0, c.width, c.height).data, nucleo = (s) => { const r = Math.min(12, Math.ceil(s * 2.5)), z = []; let t = 0; for (let i = -r; i <= r; i++) { const e = Math.exp(-(i * i) / (2 * s * s)); z.push(e); t += e; } return [r, z.map((x) => x / t)]; };
+    return cs.map((q, i) => {
+      const [x0, y0, x1, y1] = F.g[q], forma = (x1 - x0) / (y1 - y0), [ry, ny] = nucleo(Math.max(0.4, borroso * DENTRO)), [rx, nx] = nucleo(Math.max(0.4, Math.min(5, (borroso * DENTRO) / forma))), X = (i % 10) * CELDA, Y = ((i / 10) | 0) * CELDA, a = new Float32Array(CELDA * CELDA), v = new Float32Array(CELDA * CELDA);
+      for (let y = 0; y < CELDA; y++) for (let x = 0; x < CELDA; x++) { let t = 0; for (let j = -rx; j <= rx; j++) if (x + j >= 0 && x + j < CELDA) t += nx[j + rx] * D[((Y + y) * c.width + X + x + j) * 4]; a[y * CELDA + x] = t; }
+      for (let y = 0; y < CELDA; y++) for (let x = 0; x < CELDA; x++) { let t = 0; for (let j = -ry; j <= ry; j++) if (y + j >= 0 && y + j < CELDA) t += ny[j + ry] * a[(y + j) * CELDA + x]; v[y * CELDA + x] = t; }
+      return { q, forma, v: normal(v) };
+    });
+  }
+  // trazo de la fuente (M L Q C Z) a tramos exactos
+  function tramos(d, pos) {
+    const lazos = []; let segs = [], a = null, ini = null;
+    for (const [, o, z] of d.matchAll(/([MLQCZ])([^MLQCZ]*)/g)) {
+      const v = z.trim() ? z.trim().split(/\s+/).map(Number) : [], p = []; for (let i = 0; i < v.length; i += 2) p.push(pos(v[i], v[i + 1]));
+      if (o === "M") { segs = []; a = ini = p[0]; continue; }
+      if (o === "L") { if (largo(sub(p[0], a)) > 1e-6) segs.push({ l: [a, p[0]] }); a = p[0]; }
+      else if (o === "Q") { segs.push({ c: [a, suma(a, por(sub(p[0], a), 2 / 3)), suma(p[1], por(sub(p[0], p[1]), 2 / 3)), p[1]] }); a = p[1]; }
+      else if (o === "C") { segs.push({ c: [a, ...p] }); a = p[2]; }
+      else { if (largo(sub(ini, a)) > 1e-6) segs.push({ l: [a, ini] }); if (segs.length) lazos.push(segs); }
+    }
+    return lazos;
+  }
+  async function reconocerLetras(det, w, h, esc) {
+    const { L, claro, m0 } = det, signo = claro ? 1 : -1, F = componentes(m0, w, h, 1), K = F.tam.map((t, i) => ({ i, t, x0: w, y0: h, x1: 0, y1: 0, px: [] }));
+    for (let i = 0; i < w * h; i++) if (m0[i]) { const q = K[F.lab[i]], x = i % w, y = (i / w) | 0; if (!q.px.length) q.px.push(i); if (x < q.x0) q.x0 = x; if (y < q.y0) q.y0 = y; if (x > q.x1) q.x1 = x; if (y > q.y1) q.y1 = y; }
+    let P = K.filter((q) => q.t > 8 && q.t < w * h * 0.1).map((q) => ({ ...q, ids: [q.i], alto: q.y1 - q.y0 + 1 })).sort((a, b) => b.t - a.t);
+    // la tilde y el punto van con su letra
+    const letras = []; for (const q of P) { const base = letras.find((b) => q.t < b.t * 0.3 && Math.min(q.x1, b.x1) - Math.max(q.x0, b.x0) > (q.x1 - q.x0) * 0.6 && b.y0 - q.y1 > -b.alto * 0.1 && b.y0 - q.y1 < b.alto * 0.35); if (base) { base.y0 = Math.min(base.y0, q.y0); base.x0 = Math.min(base.x0, q.x0); base.x1 = Math.max(base.x1, q.x1); base.ids.push(q.i); base.px.push(...q.px); base.alto = base.y1 - base.y0 + 1; } else letras.push(q); }
+    P = letras.filter((q) => q.alto * esc > 11 && q.x1 - q.x0 < q.alto * 2.2).sort((a, b) => a.x0 - b.x0);
+    const filas = []; for (const q of P) { const f = filas.find((r) => { const u = r[r.length - 1], c = Math.min(u.y1, q.y1) - Math.max(u.y0, q.y0); return c > Math.min(u.alto, q.alto) * 0.6 && q.alto < u.alto * 2 && u.alto < q.alto * 2 && q.x0 - u.x1 < Math.max(u.alto, q.alto) * 3.5; }); if (f) f.push(q); else filas.push([q]); }
+    const buenas = filas.filter((f) => f.length >= 4); if (!buenas.length) return []; const fuentes = await traerLetras(); if (!fuentes) return [];
+    const res = [], renglones = [], mediana = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
+    // una letra fina que la foto partió en dos (la M, la N): sus pedazos casi se tocan. Se prueba el renglón con ellos unidos y sin unir
+    const unir = (f) => {
+      const alto = mediana(f.map((q) => q.alto)), sep = f.slice(1).map((q, i) => q.x0 - f[i].x1), lim = Math.min(alto * 0.14, mediana(sep) * 0.4), z = [f[0]];
+      f.slice(1).forEach((q, i) => { const u = z[z.length - 1]; if (sep[i] < lim && Math.max(u.x1, q.x1) - u.x0 < alto * 1.7) { const y0 = Math.min(u.y0, q.y0), y1 = Math.max(u.y1, q.y1); z[z.length - 1] = { ...u, x1: Math.max(u.x1, q.x1), y0, y1, alto: y1 - y0 + 1, ids: [...u.ids, ...q.ids], px: [...u.px, ...q.px] }; } else z.push(q); });
+      return z.length < f.length && z.length >= 4 ? z : null;
+    };
+    const variantes = buenas.flatMap((f) => { const u = unir(f); return u ? [{ f, de: f }, { f: u, de: f }] : [{ f, de: f }]; });
+    for (const { f: fila, de } of variantes) {
+      const alto = mediana(fila.map((q) => q.alto)), borde = Math.max(3, Math.round(alto * 0.2));
+      for (const q of fila) { const muro = [], tinta = []; for (let y = Math.max(0, q.y0 - borde); y <= Math.min(h - 1, q.y1 + borde); y++) for (let x = Math.max(0, q.x0 - borde); x <= Math.min(w - 1, q.x1 + borde); x++) { const i = y * w + x; if (q.ids.includes(F.lab[i]) && m0[i]) tinta.push(signo * L[i]); else if (!m0[i]) muro.push(signo * L[i]); } muro.sort((a, b) => a - b); tinta.sort((a, b) => a - b); q.muro = muro[Math.floor(muro.length * 0.4)] ?? 0; q.tinta = tinta[Math.floor(tinta.length * 0.8)]; }
+      const muestra = (q, dx, dy) => {
+        const v = new Float32Array(CELDA * CELDA), k = (CELDA - DENTRO) / 2, W = q.x1 - q.x0 + 1 + dx, H = q.y1 - q.y0 + 1 + dy, X = q.x0 - 0.5 - dx / 2, Y = q.y0 - 0.5 - dy / 2, r = q.tinta - q.muro || 1;
+        for (let y = 0; y < CELDA; y++) for (let x = 0; x < CELDA; x++) { const a = Math.min(w - 1.01, Math.max(0, X + ((x + 0.5 - k) / DENTRO) * W)), b = Math.min(h - 1.01, Math.max(0, Y + ((y + 0.5 - k) / DENTRO) * H)), i = a | 0, j = b | 0, u = a - i, t = b - j, z = j * w + i; const otra = F.lab[Math.round(b) * w + Math.round(a)]; v[y * CELDA + x] = otra >= 0 && !q.ids.includes(otra) ? 0 : Math.min(1.1, Math.max(0, (signo * ((L[z] * (1 - u) + L[z + 1] * u) * (1 - t) + (L[z + w] * (1 - u) + L[z + w + 1] * u) * t) - q.muro) / r)); }
+        return { v: normal(v), W, H };
+      };
+      const borroso = 1.35 / (alto * esc), uno = fila.map((q) => muestra(q, -1, -1));
+      const orden = []; for (const f of fuentes) { const M = moldes(f, borroso); let s = 0; for (const u of uno) { let b = 0; for (const z of M) { const e = Math.abs(Math.log(u.W / u.H / z.forma)); if (e < 0.3) b = Math.max(b, parecido(u.v, z.v) - e * 0.3); } s += b; } orden.push({ f, M, s: s / uno.length }); if (orden.length % 12 === 0) await espera(); }
+      orden.sort((a, b) => b.s - a.s); const porFuente = new Map();
+      for (const { f, M: M1 } of orden.slice(0, 10)) for (const [M, bl] of [[M1, 1], [moldes(f, borroso * 0.7), 0.7], [moldes(f, borroso * 1.4), 1.4]]) {
+        // por letra, sus mejores candidatas; después una sola medida para todo el renglón decide entre «O» y «o»
+        const C = fila.map((q) => { const V = []; for (const dx of [-3, -1, 1]) for (const dy of [-3, -1, 1]) V.push(muestra(q, dx, dy)); return M.map((z) => { let b = null; for (const u of V) { const p = parecido(u.v, z.v); if (!b || p > b.p) b = { p, W: u.W, H: u.H }; } return { ...b, q: z.q, g: f.g[z.q] }; }).filter((c) => Math.abs(Math.log((c.W / c.H) / ((c.g[2] - c.g[0]) / (c.g[3] - c.g[1])))) < 0.35).sort((a, b) => b.p - a.p).slice(0, 9); }); if (C.some((c) => !c.length)) continue;
+        for (const base of C.flatMap((c) => c.slice(0, 2))) {
+          const u = base.H / (base.g[3] - base.g[1]), a = C.map((c) => c.reduce((m, z) => { const n = z.p - 0.6 * Math.abs(Math.log(z.H / (u * (z.g[3] - z.g[1])))); return !m || n > m.n ? { ...z, n } : m; }, null)), P2 = a.map((z) => z.p).sort((x, y) => x - y), nota = a.reduce((t, z) => t + z.n, 0) / a.length;
+          if (nota > (porFuente.get(f)?.nota ?? -1)) porFuente.set(f, { nota, media: P2.reduce((x, y) => x + y, 0) / P2.length, peor: P2[Math.floor(P2.length * 0.1)], a, f });
+        }
+      }
+      if (porFuente.size) renglones.push({ de, fila, chica: alto * esc < ALTO_CHICA, op: [...porFuente.values()].map((o) => ({ ...o, nota: o.nota - (REDONDAS.includes(o.f.n) ? 0.006 : 0) })).sort((p, q) => q.nota - p.nota) });
+    }
+    for (let i = renglones.length - 1; i > 0; i--) if (renglones[i].de === renglones[i - 1].de) renglones.splice(renglones[i].op[0].nota > renglones[i - 1].op[0].nota ? i - 1 : i, 1);
+    // un letrero suele usar la misma familia en todos sus renglones: ante un empate, gana esa
+    const familia = {}; for (const n of new Set(renglones.flatMap((r) => r.op.map((o) => o.f.n)))) familia[n] = renglones.reduce((t, r) => t + Math.max(0.8, ...r.op.filter((o) => o.f.n === n).map((o) => o.nota)), 0); const deGrande = renglones.find((r) => !r.chica)?.op[0].f.n, sirve = deGrande && renglones.every((r) => !r.chica || r.op.some((o) => o.f.n === deGrande && o.nota > r.op[0].nota - 0.035)); // las letras grandes se ven mejor: mandan si a las chicas también les queda
+    const comun = sirve ? deGrande : Object.keys(familia).sort((a, b) => familia[b] - familia[a])[0];
+    // `segura`: familia ya confirmada en otro renglón del letrero. `tambien`: el renglón chico salió con ella y el grande la elige por su cuenta
+    let segura = null, tambien = null;
+    for (const { fila, chica, op } of renglones.sort((p, q) => q.chica - p.chica)) {
+      const X = fila.map((q) => (q.x0 + q.x1) / 2), mx = X.reduce((p, q) => p + q, 0) / X.length, extra = (o) => o.nota + (renglones.length > 1 && o.f.n === comun ? 0.036 : 0);
+      const poner = ({ a, f }) => {
+        // una medida para todo el renglón, y el apoyo de las letras sobre una recta
+        const u = mediana(a.map((z) => z.H / (z.g[3] - z.g[1]))), ancha = mediana(a.map((z) => z.W / (z.g[2] - z.g[0]))), Y = fila.map((q, i) => (q.y0 + q.y1) / 2 + (u * (a[i].g[1] + a[i].g[3])) / 2), my = mediana(Y), pend = mediana(X.flatMap((x, i) => X.slice(i + 1).map((x2, j) => (Y[i + 1 + j] - Y[i]) / (x2 - x)))), corr = mediana(Y.map((y, i) => y - my - pend * (X[i] - mx))), tuerce = Math.abs(pend) < 0.002 ? 0 : pend;
+        return fila.map((q, i) => { const g = a[i].g, cx = (g[0] + g[2]) / 2, pos = (x, y) => { const px = X[i] + (x - cx) * ancha; return [px, my + corr + tuerce * (px - mx) - y * u]; }; return { px: q.px, ids: q.ids, lazos: tramos(g[4], pos), fuente: f.n, letra: a[i].q }; });
+      };
+      // cuánto calza cada letra puesta con la de la foto (1 = idénticas)
+      const calce = (P) => P.map((t, i) => {
+        const q = fila[i], x0 = Math.max(0, q.x0 - 6), y0 = Math.max(0, q.y0 - 6), W = Math.min(w, q.x1 + 7) - x0, H = Math.min(h, q.y1 + 7) - y0, c = lienzo(W, H), g = ctx(c); g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.fillStyle = "#fff"; g.beginPath();
+        for (const l of t.lazos) { l.forEach((s, j) => { const p = s.l || s.c; if (!j) g.moveTo(p[0][0] + 0.5 - x0, p[0][1] + 0.5 - y0); if (s.l) g.lineTo(p[1][0] + 0.5 - x0, p[1][1] + 0.5 - y0); else g.bezierCurveTo(...p.slice(1).flatMap((z) => [z[0] + 0.5 - x0, z[1] + 0.5 - y0])); }); g.closePath(); } g.fill();
+        const D = g.getImageData(0, 0, W, H).data; let a = 0, b = 0; for (let j = 0; j < W * H; j++) { const k = (((j / W) | 0) + y0) * w + (j % W) + x0, u = D[j * 4] > 127, v = m0[k] && q.ids.includes(F.lab[k]); if (u && v) a++; if (u || v) b++; } return a / (b || 1);
+      });
+      let P = null, info;
+      if (chica) { const orden = op.slice().sort((p, q) => extra(q) - extra(p)), pasa = (o) => o.media >= 0.93 && o.peor >= 0.85 && o.nota >= 0.9, o = orden.find(pasa) || orden[0]; info = [o]; if (pasa(o)) { P = poner(o); if (o.media >= 0.965) segura = o.f.n; tambien = sirve ? comun : o.f.n; } }
+      else { let max = 0; for (const o of op.filter((o) => o.nota > op[0].nota - 0.03 && o.media >= 0.94)) { const T = poner(o), c = calce(T), v = c.reduce((p, q) => p + q, 0) / c.length + (o.f.n === comun ? 0.01 : 0); if (v > max) { max = v; info = [o, v, Math.min(...c)]; const ya = o.f.n === segura && o.peor >= 0.93, dos = o === op[0] && o.f.n === tambien && o.peor >= 0.85; P = dos || (Math.min(...c) >= (ya ? 0.85 : 0.9) && v >= (ya ? 0.9 : 0.93)) ? T : null; } } }
+      if (P) { const sep = fila.slice(1).map((q, i) => q.x0 - fila[i].x1), m0s = mediana(sep), alto = mediana(fila.map((q) => q.alto)); res.textos = [...(res.textos || []), { texto: P.map((t, i) => (i && sep[i - 1] > m0s + alto * 0.4 ? " " : "") + t.letra).join(""), fuente: P[0].fuente, y: fila[0].y0 }]; }
+      if (info && globalThis.__notas) (Imagen.ultimas ??= []).push([info[0].f.n, info[0].f.p, info[0].nota, info[0].media, info[0].peor, info[1], info[2], info[0].a.map((z) => z.q).join(""), !!P]);
+      if (P) res.push(...P);
+    }
+    return res;
+  }
+  // Letras de un letrero: el borde se vuelve a medir en la foto, letra por letra y ampliado, en vez de salir de los puntos ya redondeados.
+  // `bn.detalle`: { L, claro, m0 } = luz de la foto y lo que se encontró en ella. Devuelve los contornos ampliados y el campo sin esas letras.
+  function letrasFinas(bn) {
+    const { w, h, m } = bn, { L, claro, m0 } = bn.detalle, n = w * h, F = componentes(m, w, h, 1), K = F.tam.map(() => [w, h, 0, 0]), igual = new Uint8Array(F.tam.length).fill(1), lazos = [], campo = Float32Array.from(bn.campo), signo = claro ? 1 : -1, medio = (a, f) => { a.sort((x, y) => x - y); return a[Math.floor(a.length * f)]; }, puestas = new Map(); for (const t of bn.detalle.letras || []) t.px.forEach((i, j) => { if (m[i]) puestas.set(F.lab[i], j ? null : t); });
+    for (let i = 0; i < n; i++) if (m[i]) { const q = K[F.lab[i]], x = i % w, y = (i / w) | 0; if (x < q[0]) q[0] = x; if (y < q[1]) q[1] = y; if (x > q[2]) q[2] = x; if (y > q[3]) q[3] = y; if (!m0[i]) igual[F.lab[i]] = 0; }
+    if (puestas.size) for (let i = 0; i < n; i++) if (m[i] && puestas.has(F.lab[i])) for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { const q = i + y * w + x; if (q >= 0 && q < n && (!m[q] || F.lab[q] === F.lab[i])) campo[q] = 0; }
+    F.tam.forEach((t, j) => {
+      if (puestas.has(j)) { for (const segs of puestas.get(j)?.lazos || []) lazos.push({ segs, l: segs.map((s) => (s.l ? s.l[0] : s.c[0])), z: 1, x0: 0, y0: 0 }); return; }
+      const c = K[j], alto = Math.max(c[3] - c[1], (c[2] - c[0]) * 0.5) + 1; if (!igual[j] || t < 12 || t > n * 0.03 || alto > h * 0.2) return;
+      const B = 9, x0 = Math.max(0, c[0] - B), y0 = Math.max(0, c[1] - B), a = Math.min(w - 1, c[2] + B) - x0 + 1, b = Math.min(h - 1, c[3] + B) - y0 + 1, es = (x, y) => { const i = (y + y0) * w + x + x0; return F.lab[i] === j && m[i] ? 1 : 0; }, M = new Uint8Array(a * b); let cambio = 0;
+      for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) { M[y * a + x] = es(x, y); if (m0[(y + y0) * w + x + x0] && !m[(y + y0) * w + x + x0]) cambio++; } if (cambio > t * 0.02) return; // lo que ya se corrigió como figura queda como está
+      const fuera = distancia((i) => !M[i], a, b, 1e6), hondo = distancia((i) => M[i] === 1, a, b, 1e6), otro = new Uint8Array(a * b); for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) if (m[(y + y0) * w + x + x0] && !M[y * a + x]) otro[y * a + x] = 1;
+      const dentroV = [], fueraV = [], G = new Float32Array(a * b); for (let i = 0; i < a * b; i++) { G[i] = signo * L[(((i / a) | 0) + y0) * w + (i % a) + x0]; if (M[i]) dentroV.push(G[i]); else if (!otro[i] && fuera[i] > 2.5 && fuera[i] < 7) fueraV.push(G[i]); } if (fueraV.length < 20) return;
+      const tinta = medio(dentroV, 0.75), muro = medio(fueraV, 0.5); if (tinta - muro < 12) return;
+      for (let i = 0; i < a * b; i++) G[i] = (G[i] - muro) / (tinta - muro);
+      const bl = gauss(G, a, b, 2); for (let i = 0; i < a * b; i++) { let v = G[i] + (G[i] - bl[i]) * 0.7; if (hondo[i] > 2.5) v = Math.max(v, 0.85); if (fuera[i] > 2.5 || otro[i]) v = Math.min(v, 0.1); G[i] = Math.min(1.4, Math.max(-0.4, v)); }
+      const z = Math.max(1, Math.min(5, Math.round(190 / alto))), A = (a - 1) * z + 1, H = (b - 1) * z + 1, U = new Float32Array(A * H), cub = (p, q, r2, s2, t2) => q + 0.5 * t2 * (r2 - p + t2 * (2 * p - 5 * q + 4 * r2 - s2 + t2 * (3 * (q - r2) + s2 - p))), Hx = new Float32Array(A * b), lim = (v, max) => (v < 0 ? 0 : v > max ? max : v);
+      for (let y = 0; y < b; y++) for (let x = 0; x < A; x++) { const u = (x / z) | 0, f = x / z - u, g = (q) => G[y * a + lim(q, a - 1)]; Hx[y * A + x] = cub(g(u - 1), g(u), g(u + 1), g(u + 2), f); }
+      for (let x = 0; x < A; x++) for (let y = 0; y < H; y++) { const u = (y / z) | 0, f = y / z - u, g = (q) => Hx[lim(q, b - 1) * A + x]; U[y * A + x] = cub(g(u - 1), g(u), g(u + 1), g(u + 2), f); }
+      const S = z > 1 ? gauss(U, A, H, Math.max(1, Math.round(z * 0.4))) : U, nuevos = contornos({ w: A, h: H, campo: S }, 1).filter((l) => Math.abs(areaPoli(l)) > 5 * z * z), area = nuevos.length ? Math.abs(areaPoli(nuevos.reduce((p, q) => (Math.abs(areaPoli(q)) > Math.abs(areaPoli(p)) ? q : p)))) / (z * z) : 0; if (area < t * 0.6 || area > t * 2.2) return;
+      for (const l of nuevos) lazos.push({ l, z, x0, y0 });
+      for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) if (fuera[y * a + x] < 3 && !otro[y * a + x]) campo[(y + y0) * w + x + x0] = 0;
+    });
+    return { lazos, campo };
+  }
+  // Barras, guiones y letras de palo seco (N, E, T, L): si pocas rectas explican todo el borde, se dibujan con esas rectas y esquinas exactas.
+  function poligono(l, z = 1) { return poligonoCon(l, z, 0) || poligonoCon(l, z, 0.02) || poligonoCon(l, z, 0.03); }
+  function poligonoCon(l, z, floja) {
+    const lejos = (p, A, B) => { const e = sub(B, A), t = Math.max(0, Math.min(1, punto2(sub(p, A), e) / (punto2(e, e) || 1))); return largo(sub(p, suma(A, por(e, t)))); };
+    // barra o guion: larga y de grosor parejo
+    { const f = ajusteRecta(l), u = l.map((p) => punto2(sub(p, f.p), f.d)), v = l.map((p) => f.d[0] * (p[1] - f.p[1]) - f.d[1] * (p[0] - f.p[0])), a = Math.min(...u), b = Math.max(...u), area = Math.abs(areaPoli(l)), alto = area / (b - a);
+      if (b - a > alto * 2.5 && area > 20 * z * z) {
+        const med = (x) => x.sort((p, q) => p - q)[x.length >> 1], dentro2 = l.map((_, i) => i).filter((i) => u[i] > a + (b - a) * 0.1 && u[i] < b - (b - a) * 0.1), T = dentro2.filter((i) => v[i] > 0).map((i) => v[i]), B = dentro2.filter((i) => v[i] <= 0).map((i) => v[i]);
+        if (T.length > 4 && B.length > 4) { const t = med(T), q = med(B), g = t - q, tol = Math.max(1.3 * z, g * 0.13), mal = dentro2.filter((i) => Math.abs(v[i] - (v[i] > 0 ? t : q)) > tol).length;
+          const fijo = Math.abs(f.d[1]) < 0.012 ? [Math.sign(f.d[0]) || 1, 0] : Math.abs(f.d[0]) < 0.012 ? [0, Math.sign(f.d[1]) || 1] : f.d, en = (x, y) => [f.p[0] + fijo[0] * x - fijo[1] * y, f.p[1] + fijo[1] * x + fijo[0] * y], P = [en(a, q), en(b, q), en(b, t), en(a, t)];
+          if (mal < dentro2.length * 0.06 && Math.abs((b - a) * g - area) < area * 0.1 && P.every((p) => l.some((q) => largo(sub(p, q)) < Math.max(2.6 * z, g * 0.45)))) return P.map((p, i) => ({ l: [p, P[(i + 1) % 4]] })); } } }
+    const n = l.length, area = Math.abs(areaPoli(l)), eps = Math.min(Math.max(1.9 * z, Math.sqrt(area) * floja), Math.sqrt(area) * 0.053); if (n < 12 || area < 60 * z * z) return null;
+    let a = 0, b = 0, d = 0; for (let v = 0; v < 3; v++) { d = 0; l.forEach((p, i) => { const e = largo(sub(p, l[a])); if (e > d) { d = e; b = i; } }); if (v < 2) [a, b] = [b, a]; } if (a > b) [a, b] = [b, a];
+    const van = new Set([a, b]), pila = [[a, b], [b, a + n]];
+    while (pila.length) { const [i, j] = pila.pop(), p = l[i % n], u = unit(sub(l[j % n], p)); let max = 0, c = -1; for (let k = i + 1; k < j; k++) { const q = sub(l[k % n], p), e = Math.abs(u[0] * q[1] - u[1] * q[0]); if (e > max) { max = e; c = k; } } if (max > eps) { van.add(c % n); if (van.size > 24) return null; pila.push([i, c], [c, j]); } }
+    let V = [...van].sort((x, y) => x - y);
+    // una punta redondeada por la foto deja dos esquinas juntas: el tramo corto entre dos largos se descarta y las rectas se cruzan
+    const lados = () => V.map((i, k) => { const j = V[(k + 1) % V.length] + (k + 1 === V.length ? n : 0); return { i, j, L: largo(sub(l[j % n], l[i])) }; });
+    let E = lados().filter((e) => e.L > eps * 3.2); if (E.length < 3 || E.length > 18) return null;
+    const R = E.map(({ i, j, L: L2 }) => { const c = Math.floor((j - i) * 0.16), q = []; for (let k = i + c; k <= j - c; k++) q.push(l[k % n]); if (q.length < 3) return null; const f = ajusteRecta(q), u = unit(sub(l[j % n], l[i])); return { p: f.p, d: punto2(f.d, u) < 0 ? por(f.d, -1) : f.d, L: L2 }; }); if (R.some((x) => !x)) return null;
+    // si dos lados seguidos son la misma recta, es uno solo
+    const J = []; for (const f of R) { const u = J[J.length - 1]; if (u && punto2(u.d, f.d) > 0.985) { if (f.L > u.L) J[J.length - 1] = { ...f, L: f.L + u.L }; else u.L += f.L; continue; } J.push(f); } if (J.length > 1 && punto2(J[0].d, J[J.length - 1].d) > 0.985) J.pop();
+    // chaflán: tramo corto que dobla dos veces hacia el mismo lado; es una esquina que la foto redondeó
+    const vira = (p, q) => Math.atan2(p.d[0] * q.d[1] - p.d[1] * q.d[0], punto2(p.d, q.d));
+    for (let i = 0; i < J.length && J.length > 4; i++) { const p = J[(i + J.length - 1) % J.length], q = J[(i + 1) % J.length], a1 = vira(p, J[i]), b1 = vira(J[i], q); if (J[i].L < eps * 7 && a1 * b1 > 0 && Math.abs(a1 + b1) > 0.9 && Math.abs(a1 + b1) < 2.3 && p.L > J[i].L * 1.5 && q.L > J[i].L * 1.5) { J.splice(i, 1); i--; } } if (J.length < 3) return null;
+    // dos tramos cortos casi en línea son un mismo lado que la foto quebró
+    for (let i = 0; i < J.length && J.length > 7; i++) { const k = (i + 1) % J.length, p = J[i], q = J[k]; if (p.L < eps * 9 && q.L < eps * 9 && Math.abs(vira(p, q)) < 0.3) { J[i] = { p: por(suma(por(p.p, p.L), por(q.p, q.L)), 1 / (p.L + q.L)), d: unit(suma(por(p.d, p.L), por(q.d, q.L))), L: p.L + q.L }; J.splice(k, 1); i--; } }
+    if (J.length > 12) return null;
+    const giros = J.map((f, i) => Math.acos(Math.max(-1, Math.min(1, punto2(f.d, J[(i + 1) % J.length].d))))); if (giros.some((g, i) => g < 0.22 || g > 2.98 || (J.length > 6 && g < 0.7 && giros[(i + 1) % J.length] < 0.7))) return null; // varios giros suaves seguidos son una curva
+    const P = J.map((f, i) => cruce(J[(i + J.length - 1) % J.length], f)); if (P.some((p) => !p)) return null;
+    // casi horizontal o vertical (menos de 1°) queda exacta
+    for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], e = sub(q, p); if (Math.abs(e[1]) < Math.abs(e[0]) * 0.012) p[1] = q[1] = (p[1] + q[1]) / 2; else if (Math.abs(e[0]) < Math.abs(e[1]) * 0.012) p[0] = q[0] = (p[0] + q[0]) / 2; }
+    // todo el borde medido tiene que quedar cerca, y las esquinas nuevas también
+    for (const p of l) { let m = Infinity; for (let i = 0; i < P.length; i++) m = Math.min(m, lejos(p, P[i], P[(i + 1) % P.length])); if (m > eps * 2.3) return null; }
+    for (let i = 0; i < P.length; i++) { let m = Infinity; for (const q of l) m = Math.min(m, largo(sub(P[i], q))); if (m > eps * (giros[(i + P.length - 1) % P.length] > 2.5 ? 12 : 4.5)) return null; } // una punta muy aguda siempre llega redondeada
+    return Math.abs(Math.abs(areaPoli(P)) - area) < area * 0.09 ? P.map((p, i) => ({ l: [p, P[(i + 1) % P.length]] })) : null;
+  }
   // `op.recta`: esquinas ya conocidas (un cristal, una base): sale ese polígono exacto, sin volver a dibujar su borde.
   async function vectorizar(bn, op) {
-    const crudos = op.recta ? [op.recta] : contornos(bn, op.suave ?? 1);
+    const finas = bn.detalle && !op.recta ? letrasFinas(bn) : null, crudos = op.recta ? [op.recta] : contornos(finas ? { ...bn, campo: finas.campo } : bn, op.suave ?? 1);
     await espera();
     const minArea = Math.max(3, (bn.w * bn.h) * 1e-6);
     const lazos = crudos.filter((l) => Math.abs(areaPoli(l)) >= minArea);
-    if (!lazos.length) throw new Error("No encontré formas en la imagen. Prueba otro umbral o invertir.");
+    if (!lazos.length && !finas?.lazos.length) throw new Error("No encontré formas en la imagen. Prueba otro umbral o invertir.");
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     if (op.marco) [x0, y0, x1, y1] = op.marco; // piezas del mismo diseño: misma escala y mismo origen
-    else for (const l of lazos) for (const [x, y] of l) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+    else for (const l of [...lazos, ...(finas ? finas.lazos.map((q) => q.l.map(([x, y]) => [q.x0 + x / q.z, q.y0 + y / q.z])) : [])]) for (const [x, y] of l) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
     const mm = op.anchoMM / (x1 - x0); // mm por píxel de trabajo
     op = { ...op, ventana: op.ventana || Math.max(4, Math.round(Math.max(bn.w, bn.h) * 0.0035)) };
     const formas = [];
-    for (const l of lazos) {
-      const segs = op.recta ? l.map((p, i) => ({ l: [p, l[(i + 1) % l.length]] })) : trazar(l, op); if (!segs) continue;
+    for (const o of [...lazos, ...(finas ? finas.lazos : [])]) {
+      const l = o.l || o, z = o.z || 1, dx = o.x0 || 0, dy = o.y0 || 0;
+      const exacta = bn.detalle && !o.segs && !op.recta ? poligono(l, z) : null, segs = o.segs || exacta ? o.segs || exacta : o.l ? trazar(l, { ...op, ventana: Math.max(4, Math.round(1.6 * z)), tolRecta: 0.4 + 0.3 * z, tolerancia: 0.4 + 0.25 * z, punta: 1.5 }) : op.recta ? l.map((p, i) => ({ l: [p, l[(i + 1) % l.length]] })) : trazar(l, op); if (!segs) continue;
       // a mm, con origen arriba a la izquierda del diseño
-      const aMM = (q) => [(q[0] - x0) * mm, (q[1] - y0) * mm];
+      const aMM = (q) => [(q[0] / z + dx - x0) * mm, (q[1] / z + dy - y0) * mm];
       const s2 = segs.map((s) => (s.l ? { l: s.l.map(aMM) } : { c: s.c.map(aMM) }));
       // polígono fino para área, anidado y largo
       const poli = [];
@@ -1169,8 +1332,8 @@ export const Imagen = (() => {
     const veces = {}; piezas.forEach((p) => { const q = nombreColor(p.color); veces[q] = (veces[q] || 0) + 1; p.nombre = (veces[q] > 1 ? `${q} ${veces[q]}` : q) + (p.encerrado ? " de adentro" : ""); });
   }
   // Vectoriza cada pieza por separado, todas en la misma posición. Cada una: { m, color } y, si ya los tiene, bn y nombre.
-  async function enPiezas(piezas, foto, w, h, op) {
-    ponerNombres(piezas, foto, w);
+  async function enPiezas(piezas, foto, w, h, op, detalle) {
+    ponerNombres(piezas, foto, w); if (detalle) for (const p of piezas) if (!p.exacta && !p.texto) p.bn.detalle = detalle;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of piezas) for (let i = 0; i < w * h; i++) if (p.bn.m[i]) { const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
     const marco = [x0, y0, x1 + 1, y1 + 1], capas = [];
@@ -1299,7 +1462,8 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     const lejos = (c) => Math.min(...tonos.map((t) => Math.hypot(c[1] - t[1], c[2] - t[2]))); // un resplandor cálido sigue siendo muro
     const borde = (q) => { let a = 0, b = 0; for (const [, e] of q.ady) { a += e[0]; b += e[1]; } return [a / (b || 1), b]; };
     const cercaDe = new Float32Array(Z.length).fill(1e6); for (let i = 0; i < n; i++) if (D[i] < cercaDe[lab[i]]) cercaDe[lab[i]] = D[i];
-    const va = Z.map((q, i) => { if (q.orilla || q.area > n * 0.4) return 0; const c = cubre[i] / q.area; if (c > 0.5) return 1; if (q.area < n * 0.0012) return 0; if (q.area < n * 0.0015 || lejos(q.color) < 5.5 || borde(q)[0] < 2.5 || cercaDe[i] > e1 * 2.5) return 0; if (otroColor(q.color) > 10) return 2; const f = q.color[0] - luz; return q.area > n * 0.003 && (claro ? f > 5 : f < -5) && borde(q)[0] > 2.8 && c > 0.02 ? 2 : 0; });
+    // lo más oscuro que el muro no puede ser resplandor: basta con que su color sea otro
+    const va = Z.map((q, i) => { if (q.orilla || q.area > n * 0.4) return 0; const c = cubre[i] / q.area; if (c > 0.5) return 1; if (q.area < n * 0.0012) return 0; if (q.area < n * 0.0015 || lejos(q.color) < (q.color[0] - luz < -8 ? 2.5 : 5.5) || borde(q)[0] < 2.5 || cercaDe[i] > e1 * 2.5) return 0; if (otroColor(q.color) > (q.color[0] - luz < -8 && q.area > n * 0.008 ? 7 : 10)) return 2; const f = q.color[0] - luz; return lejos(q.color) >= 5.5 && q.area > n * 0.003 && (claro ? f > 5 : f < -5) && borde(q)[0] > 2.8 && c > 0.02 ? 2 : 0; });
     const nuevas = va.some((v) => v === 2);
     // los pedazos chicos (un brillo, un reflejo) que quedan rodeados por una figura grande son de esa figura
     for (let v = 0; v < 3; v++) Z.forEach((q, i) => { if (va[i] || q.orilla || q.area > n * 0.004) return; let a = 0, b = 0, t = 0; for (const [j, e] of q.ady) { b += e[1]; if (va[j] && Z[j].area > n * 0.0012 && e[1] > a) { a = e[1]; t = e[0]; } } if (a > b * 0.5 && (t / a < 3 || cubre[i] > q.area * 0.3)) va[i] = 3; });
@@ -1400,10 +1564,10 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     // brillos y motas dentro de una letra no son huecos: un hueco de verdad tiene el borde nítido
     const H = componentes(m, w, h, 0), pe = new Uint32Array(H.tam.length), fi = new Uint32Array(H.tam.length); for (let i = w; i < n - w; i++) if (!m[i] && (m[i - 1] || m[i + 1] || m[i - w] || m[i + w])) { pe[H.lab[i]]++; if (A[i] > piso) fi[H.lab[i]]++; }
     for (let i = 0; i < n; i++) if (!m[i] && !H.toca[H.lab[i]] && (H.tam[H.lab[i]] < n * 0.00004 || fi[H.lab[i]] < pe[H.lab[i]] * 0.6)) { m[i] = 1; campo[i] = 1; }
-    const calco = await calcar(foto, m, w, h, claro); for (let i = 0; i < n; i++) if (calco.m[i] !== m[i]) { m[i] = calco.m[i]; campo[i] = m[i]; }
+    const detalle = { L, claro, m0: Uint8Array.from(m) }; detalle.letras = op.fuente === false ? [] : await reconocerLetras(detalle, w, h, foto.width / w); const calco = await calcar(foto, m, w, h, claro); for (let i = 0; i < n; i++) if (calco.m[i] !== m[i]) { m[i] = calco.m[i]; campo[i] = m[i]; }
     const Q = M.van.filter((_, i) => M.quedan[i]), firme = Q.reduce((a, o) => a + o.firme * o.per, 0) / Q.reduce((a, o) => a + o.per, 0);
-    const bn = { m, campo: gauss(campo, w, h, 1), w, h, umbral: 128, invertida: claro, tenues: 0, colores: 0, dudoso: 1 - firme, zonas: [], escala: foto.width / w }, v = await vectorizar(bn, op); ubicar(v, bn, foto, op);
-    return { mejorada: mej.lienzo, dpi: mej.dpi, bn, vector: v, foto: false, firme, claro, dudoso: firme < 0.8, chica: Math.max(foto.width, foto.height) < 800, ...(calco.piezas ? await enPiezas(calco.piezas, foto, w, h, op) : {}) };
+    const bn = { m, campo: gauss(campo, w, h, 1), w, h, umbral: 128, invertida: claro, tenues: 0, colores: 0, dudoso: 1 - firme, zonas: [], escala: foto.width / w, detalle }, v = await vectorizar(bn, op); ubicar(v, bn, foto, op);
+    return { mejorada: mej.lienzo, dpi: mej.dpi, bn, vector: v, foto: false, letras: (detalle.letras.textos || []).sort((a, b) => a.y - b.y).map(({ texto, fuente }) => ({ texto, fuente })), firme, claro, dudoso: firme < 0.8, chica: Math.max(foto.width, foto.height) < 800, ...(calco.piezas ? await enPiezas(calco.piezas, foto, w, h, op, detalle) : {}) };
   }
 
   /* ---------- placa transparente: cristal, vidrio, acrílico grabado ---------- */
@@ -1802,5 +1966,5 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     return null;
   }
 
-  return { zonas, hacer, procesarPlaca, figuras, archivosPorPieza, abrir, marcaDelCliente, enderezar, frontal, mejorar, blancoNegro, vistaMascara, vectorizar, procesar, procesarPiezas, procesarBorde, procesarToques, procesarLetrero, procesarTrazos, elegir, ubicarSobre, svg, dxf, superponer, png300, indicaciones, modoPedido, problema };
+  return { letras: "letras.json", zonas, hacer, procesarPlaca, figuras, archivosPorPieza, abrir, marcaDelCliente, enderezar, frontal, mejorar, blancoNegro, vistaMascara, vectorizar, procesar, procesarPiezas, procesarBorde, procesarToques, procesarLetrero, procesarTrazos, elegir, ubicarSobre, svg, dxf, superponer, png300, indicaciones, modoPedido, problema };
 })();
