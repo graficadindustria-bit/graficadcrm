@@ -162,3 +162,15 @@ Pedido del usuario: mejorar la imagen antes de vectorizar, separar sombra y cant
 - `ubicar`: corregido un corrimiento de unos píxeles del contorno al ponerlo encima de la foto.
 - Pruebas: celular y CRM sin fallas, 97 imágenes sin cambios. Coincidencia a 2,5 px o menos: YBZ 99,3 %, Next 97,8 %, Vanity 93,2 %.
 - Pendiente: llama de Next; letra original de Vanity; con esquinas muy mal marcadas, la nervadura del ala puede salir algo más gruesa en la punta.
+
+## v0.25 — las letras conservan su dibujo y la llama de Next queda limpia (24/12/2026)
+
+Correcciones de GRAFICAD sobre la lámina de letras de la v0.24 (la U de FUELS, la O y la B del lema de Next, la I de MÉDICO) y la llama de Next.
+
+- **Letra reconocida, dibujo de fuente:** ningún borde se mueve por su cuenta. En letras grandes solo se ajusta el grosor, igual para todo el renglón, y cada letra se corre o se estira entera (`ajustarRenglon`). En textos chicos la fuente queda tal cual.
+- **Letras sueltas** (las de las bolas de la molécula): se reconoce cuál es y se dibuja con la fuente; las iguales salen del mismo tamaño (`letrasSueltas`).
+- **Figuras con degradado:** la cinta de azul a gris es una sola pieza, el canto queda afuera y las puntas claras vuelven a la cara (`puentes`, en `calcar`).
+- **Quiebres cortos** causados por manchas de la foto: se quitan (`sinEscalon`).
+- Coincidencia con la foto (a 2,5 px o menos): corona 99,3 %, Next 97,4 % (antes 97,8 %), Vanity 91,5 % (antes 93,2 %). Baja un poco porque ya no se deforma la letra para seguir la foto; en Vanity la fuente reconocida no es idéntica (se nota en las puntas de la T).
+- Pruebas: celular y CRM sin fallos; las 97 imágenes de siempre, sin diferencias.
+
