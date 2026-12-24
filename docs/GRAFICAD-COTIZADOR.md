@@ -151,3 +151,14 @@ Pedido del usuario: mejorar la imagen antes de vectorizar, separar sombra y cant
 - Las puntas agudas se completan aunque la foto las redondee.
 - Pruebas: celular y CRM sin fallas, 97 imágenes sin cambios, letras de Next idénticas. Coincidencia a 2,5 px o menos: YBZ 97,1 %, Next 94,8 %, Vanity 82,5 %.
 - Pendiente: llama de Next; letra original de Vanity.
+
+## v0.24 — el contorno se asienta sobre el borde real de la foto (24/12/2026)
+
+- `alBorde`: después de diseñar cada figura, mueve sus puntos y manijas hasta el borde que se ve en la foto. Las rectas siguen rectas, los empalmes suaves y las bolas redondas.
+- Figuras parejas (corona): cada lado sigue su propio borde, no el espejo del otro. La cinta llega a sus dos puntas. Del lado del canto manda la cara; del otro lado, donde empieza el fondo.
+- Una curva larga se parte en dos solo si así sigue mejor el borde y no aparecen ondas ni quiebres. `sinOlas` quita las olas chicas que deja un reflejo.
+- Ranuras en sombra (nervadura del ala de Vanity): se reconoce el borde aunque adentro esté más oscuro que la cara.
+- Letras reconocidas: si la fuente es la misma, conserva su dibujo y solo ajusta el grosor; si es parecida, se acomoda más. Si sale una arruga, se repite más firme.
+- `ubicar`: corregido un corrimiento de unos píxeles del contorno al ponerlo encima de la foto.
+- Pruebas: celular y CRM sin fallas, 97 imágenes sin cambios. Coincidencia a 2,5 px o menos: YBZ 99,3 %, Next 97,8 %, Vanity 93,2 %.
+- Pendiente: llama de Next; letra original de Vanity; con esquinas muy mal marcadas, la nervadura del ala puede salir algo más gruesa en la punta.
