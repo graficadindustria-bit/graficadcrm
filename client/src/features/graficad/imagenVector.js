@@ -1018,9 +1018,9 @@ export const Imagen = (() => {
     const K = 0.5522847498, c = Math.cos(g), q = Math.sin(g), en = (u, v) => [cx + u * a * c - v * b * q, cy + u * a * q + v * b * c], S = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     return S.map((A, i) => { const B = S[(i + 1) % 4]; return { c: [en(...A), en(A[0] + K * B[0], A[1] + K * B[1]), en(B[0] + K * A[0], B[1] + K * A[1]), en(...B)] }; });
   }
-  function disenar(lazo, z = 1) {
+  function disenar(lazo, z = 1, fino = 0) {
     const p = remuestrear(lazo, Math.max(1, z * 0.7)), n = p.length, area = Math.abs(areaPoli(lazo)); if (n < 16) return null;
-    const grosor = (2 * area) / n / Math.max(1, z * 0.7), eps = Math.max(0.8 * z, Math.min(2.2 * z, Math.max(Math.sqrt(area) * 0.014, 1.1 * z), grosor * 0.16));
+    const grosor = (2 * area) / n / Math.max(1, z * 0.7), eps = fino || Math.max(0.8 * z, Math.min(2.2 * z, Math.max(Math.sqrt(area) * 0.014, 1.1 * z), grosor * 0.16));
     const grande = Math.sqrt(area) > 150 * z;
     // posibles cortes: los quiebres del borde y puntos intermedios
     let a = 0, b = 0, d0 = 0; for (let v = 0; v < 3; v++) { d0 = 0; p.forEach((q, i) => { const e = largo(sub(q, p[a])); if (e > d0) { d0 = e; b = i; } }); if (v < 2) [a, b] = [b, a]; }
@@ -1452,7 +1452,7 @@ export const Imagen = (() => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of piezas) for (let i = 0; i < w * h; i++) if (p.bn.m[i]) { const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
     const marco = [x0, y0, x1 + 1, y1 + 1], capas = [];
-    for (const p of piezas) { try { capas.push({ nombre: p.nombre, color: p.color, encerrado: p.encerrado, completada: !!p.completada, ...(p.grabar ? { grabar: true } : {}), vector: await vectorizar(p.bn, { ...op, marco, recta: p.recta }) }); } catch { /* quedó sin formas después de limpiar */ } await espera(); }
+    for (const p of piezas) { try { capas.push({ nombre: p.nombre, color: p.color, encerrado: p.encerrado, completada: !!p.completada, ...(p.exacta ? { adelante: true } : {}), ...(p.grabar ? { grabar: true } : {}), vector: await vectorizar(p.bn, { ...op, marco, recta: p.recta }) }); } catch { /* quedó sin formas después de limpiar */ } await espera(); }
     if (!capas.length) throw new Error("No encontré colores distintos del fondo.");
     const e = foto.width / w, colocar = (v) => { v.mmPorPxFoto = op.anchoMM / ((marco[2] - marco[0]) * e); v.origenFoto = [x0 * e, y0 * e]; };
     capas.forEach((c) => colocar(c.vector));
@@ -1619,19 +1619,23 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     varias.forEach((_, j) => { if (!gris[j]) return; const p = new Uint8Array(n); for (let i = 0; i < n; i++) p[i] = dueno[i] === j ? 1 : 0; const q = componentes(p, w, h, 1); for (let i = 0; i < n; i++) if (p[i] && q.tam[q.lab[i]] < n * 0.0035 && color2[J.lab[i]] > J.tam[J.lab[i]] * 0.4) dueno[i] = -1; });
     varias.forEach((_, j) => { const p = new Uint8Array(n); for (let i = 0; i < n; i++) p[i] = dueno[i] === j ? 1 : 0; const q = componentes(p, w, h, 1); for (let i = 0; i < n; i++) if (p[i] && q.tam[q.lab[i]] < n * 0.0006 && J.tam[J.lab[i]] > q.tam[q.lab[i]] * 4) dueno[i] = -1; });
     // En una figura con degradado, cada cara es su zona grande: el canto (otro tono, contra el muro) queda afuera y las puntas que se confundían con el muro vuelven a entrar.
+    const unidas = [];
     for (const [i0, u] of puentes) {
       const ab = (a, b) => Math.hypot(Z[a].color[1] - Z[b].color[1], Z[a].color[2] - Z[b].color[2]), cr = (j) => croma({ color: Z[j].color }), chica = (j) => !Z[j].orilla && Z[j].area < n * 0.0012, tinta = u.filter((j) => cr(j) > 18).sort((a, b) => Z[b].area - Z[a].area)[0], cinta = u.filter((j) => cr(j) < 18).sort((a, b) => Z[b].area - Z[a].area)[0]; if (tinta === undefined || cinta === undefined) continue;
       const otra = [...Z[cinta].ady].filter(([j, e]) => va[j] && !u.includes(j) && j !== i0 && Z[j].area > n * 0.004 && ab(j, cinta) < 6 && e[1] > e1 * 5).sort((a, b) => b[1][1] - a[1][1])[0]?.[0]; if (otra === undefined) continue;
       const cj = clase[otra], ct = clase[tinta], tono2 = (j) => Math.atan2(Z[j].color[2], Z[j].color[1]), giro = (a, b) => { const d = Math.abs(tono2(a) - tono2(b)); return Math.min(d, 2 * Math.PI - d); };
       const pone2 = new Map([[otra, cj], [tinta, ct], [cinta, ct], [i0, ct]]); const cintas = new Set(); let cola2 = [otra, tinta, cinta, i0];
-      while (cola2.length) { const sig = []; for (const a of cola2) { const c = pone2.get(a); if (c === -1 && a !== otra) { for (const [b, e] of Z[a].ady) if (!pone2.has(b) && chica(b) && va[b] && e[1] > 3 && cr(b) < 24 && ab(b, a) < 9 && ab(b, otra) > 7 && ab(b, cinta) > 7) { pone2.set(b, -1); sig.push(b); } continue; } for (const [b, e] of Z[a].ady) { if (pone2.has(b) || !chica(b) || e[1] <= 3) continue; const suya = [...Z[b].ady].filter(([, f]) => f[1] > 8).sort((p, q) => p[1][0] / p[1][1] - q[1][0] / q[1][1])[0]?.[0]; let v = null; if ((suya === cinta || cintas.has(suya)) && ab(b, cinta) < 16) { v = ct; cintas.add(b); } else if (c === cj) v = ab(b, otra) < 5.5 ? cj : va[b] && ab(b, otra) > 7 && Z[b].color[2] > Z[otra].color[2] ? -1 : null; else if (a !== cinta && a !== i0 && va[b]) v = cr(b) < cr(tinta) * 0.75 && giro(b, tinta) > 0.17 ? -1 : ct; if (v !== null) { pone2.set(b, v); sig.push(b); } } } cola2 = sig; }
+      while (cola2.length) { const sig = []; for (const a of cola2) { const c = pone2.get(a); if (c === -1 && a !== otra) { for (const [b, e] of Z[a].ady) if (!pone2.has(b) && chica(b) && va[b] && e[1] > 3 && cr(b) < 24 && ab(b, a) < 9 && ab(b, otra) > 7 && ab(b, cinta) > 7) { pone2.set(b, -1); sig.push(b); } continue; } for (const [b, e] of Z[a].ady) { if (pone2.has(b) || !chica(b) || e[1] <= 3) continue; const suya = [...Z[b].ady].filter(([, f]) => f[1] > 8).sort((p, q) => p[1][0] / p[1][1] - q[1][0] / q[1][1])[0]?.[0]; let v = null; if ((suya === cinta || cintas.has(suya)) && ab(b, cinta) < 16) { v = ct; cintas.add(b); } else if (c === cj) v = ab(b, otra) < 5.5 && e[0] / e[1] < 6 ? cj : va[b] && ab(b, otra) > 7 && Z[b].color[2] > Z[otra].color[2] ? -1 : null; else if (a !== cinta && a !== i0 && va[b]) v = cr(b) < cr(tinta) * 0.75 && giro(b, tinta) > 0.17 ? -1 : ct; if (v !== null) { pone2.set(b, v); sig.push(b); } } } cola2 = sig; }
+      // La punta de color que sube afinándose al lado de la otra: son pedacitos casi sin color, pero siguen a la pieza de color y no a la clara.
+      for (let cambio = true; cambio; ) { cambio = false; for (let b = 0; b < Z.length; b++) { if (pone2.has(b) || clase[b] === ct || !va[b] || !chica(b) || Z[b].color[2] > Z[cinta].color[2] + 6) continue; const E = [...Z[b].ady].filter(([j, e]) => e[1] >= 6 && va[j]), de = (es) => Math.min(99, ...E.filter(([j]) => es(j)).map(([, e]) => e[0] / e[1])), color = de((j) => (pone2.has(j) ? pone2.get(j) === ct : clase[j] === ct && Z[j].area > 0)), clara = de((j) => pone2.get(j) === cj); if (color < 8 && color < clara) { pone2.set(b, ct); cambio = true; } } }
       // Un pedazo del canto que se pegó a la cara por tener casi su color: si se parece más al canto de al lado que a la cara, es canto.
       for (let cambio = true; cambio; ) { cambio = false; for (const [b, v] of pone2) { if (v !== ct || !chica(b)) continue; const E = [...Z[b].ady].filter(([j, e]) => e[1] >= 8 && pone2.has(j)).map(([j, e]) => [pone2.get(j), e[0] / e[1]]), de = (x) => Math.min(99, ...E.filter((q) => q[0] === x).map((q) => q[1])); if (de(-1) < de(ct)) { pone2.set(b, -1); cambio = true; } } }
+      unidas.push([cj, ct]);
       for (let i = 0; i < n; i++) { const v = pone2.get(lab[i]); if (v === undefined) continue; dueno[i] = v; s[i] = v < 0 ? 0 : 1; }
     }
     let cola = []; for (let i = 0; i < n; i++) if (dueno[i] >= 0) cola.push(i); while (cola.length) { const sig = []; for (const i of cola) for (const j of [i - 1, i + 1, i - w, i + w]) if (j >= 0 && j < n && s[j] && dueno[j] < 0) { dueno[j] = dueno[i]; sig.push(j); } cola = sig; }
     const rgb = (es) => { const c = ctx(z.lienzo).getImageData(0, 0, w, h).data, t = [0, 0, 0]; let k = 0; for (let i = 0; i < n; i += 5) if (es(i)) { k++; for (let v = 0; v < 3; v++) t[v] += c[i * 4 + v]; } return t.map((v) => Math.round(v / (k || 1))); };
-    let piezas = varias.map((_, j) => { const p = new Uint8Array(n); for (let i = 0; i < n; i++) p[i] = dueno[i] === j ? 1 : 0; return { m: p, encerrado: false, lab: varias[j].color }; });
+    let piezas = varias.map((_, j) => { const p = new Uint8Array(n); for (let i = 0; i < n; i++) p[i] = dueno[i] === j ? 1 : 0; return { m: p, encerrado: false, lab: varias[j].color, unida: unidas.find((u) => u.includes(j)) }; });
     if (sueltas.length) { // la molécula va encima: sale aparte, con sus barras, y lo de abajo se completa
       const mol = new Uint8Array(n), tapa = new Uint8Array(n), rm = Math.min(...sueltas.map((b) => b.r)); for (const b of sueltas) { circulo(b, 0, (i) => { mol[i] = 1; }); circulo(b, hondo * 0.7, (i) => { tapa[i] = 1; }); }
       for (const a of sueltas) for (const b of sueltas) { const d = Math.hypot(a.x - b.x, a.y - b.y), hueco = d - a.r - b.r; if (a === b || a.r < b.r || hueco > rm * 1.4) continue; const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, g2 = rm * 0.19; for (let y = Math.floor(Math.min(a.y, b.y) - rm); y <= Math.max(a.y, b.y) + rm; y++) for (let x = Math.floor(Math.min(a.x, b.x) - rm); x <= Math.max(a.x, b.x) + rm; x++) { if (x < 0 || y < 0 || x >= w || y >= h) continue; const u = (x - a.x) * ux + (y - a.y) * uy, v = Math.abs((x - a.x) * uy - (y - a.y) * ux); if (u < 0 || u > d) continue; if (v <= g2) mol[y * w + x] = 1; if (v <= g2 * 1.5) tapa[y * w + x] = 1; } }
@@ -1654,7 +1658,8 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     }
     piezas = piezas.filter((p) => { p.area = p.m.reduce((a, b) => a + b, 0); return p.area > n * 0.0003; });
     for (const p of piezas) p.color = rgb((i) => p.m[i]);
-    for (const p of piezas) if (!p.texto && !p.exacta) { pulir(p.m, w, h, hondo, (i) => piezas.some((q) => q !== p && !q.exacta && !q.texto && q.m[i])); bolitas(p.m); }
+    for (const u of unidas) { const [a, b] = u.map((_, q) => piezas.filter((p) => p.unida === u)[q]); if (!a || !b) continue; try { const r = carasUnidas(a.m, b.m, w, h, Math.max(w, h) / 891); if (r) { a.trazos = [r[0]]; b.trazos = [r[1]]; [a.lleno, b.lleno] = r.lleno; for (const p of [a, b]) { const F = componentes(p.m, w, h, 1), v = new Uint8Array(F.tam.length); for (let i = 0; i < n; i++) if (p.m[i] && p.lleno[i]) v[F.lab[i]] = 1; for (let i = 0; i < n; i++) if (p.m[i] && !v[F.lab[i]] && F.tam[F.lab[i]] < n * 0.0012) p.m[i] = 0; } } } catch { /* se dibujan por separado */ } }
+    for (const p of piezas) if (!p.texto && !p.exacta && !p.trazos) { pulir(p.m, w, h, hondo, (i) => piezas.some((q) => q !== p && !q.exacta && !q.texto && q.m[i])); bolitas(p.m); }
     return { m: s, piezas: piezas.length > 1 ? piezas : null, bolas: B.filter((b) => b.lleno), degradado: puentes.length > 0 };
   }
 
@@ -1679,8 +1684,12 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     for (let i = 0; i < n; i += 3) if (!m[i]) for (const o of [i - paso, i + paso, i - paso * w, i + paso * w]) if (o >= 0 && o < n && F.lab[o] >= 0) { muroDe[F.lab[o]].push(L[i]); break; } const muroL = muroDe.map((a) => (a.length ? medio(a, 0.5) : null));
     const valor = (x, y) => { x = Math.max(0, Math.min(w - 1.001, x)); y = Math.max(0, Math.min(h - 1.001, y)); const a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, i = b * w + a; return (antes[i] * (1 - u) + antes[i + 1] * u) * (1 - v) + (antes[i + w] * (1 - u) + antes[i + w + 1] * u) * v; };
     // la cara son los puntos que siguen dentro de la figura al correrlos todo el ancho del canto: los bordes conservan su forma exacta
+    const tapado = new Int32Array(n), dentroL = (z, Y) => { let a = 0, b = 0; for (let i = 0; i < n; i += 7) if (z[i]) { a += Y[i]; b++; } return a / (b || 1); };
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; let f = -1; for (const o of [i, i - 1, i + 1, i - w, i + w]) if (F.lab[o] >= 0) { f = F.lab[o]; break; } if (f < 0 || !T[f]) continue; const [a, b] = corre[f], q = Math.ceil(Math.hypot(a, b)); if (!q) continue;
-      let v = antes[i]; for (let t = 1; t <= q; t++) v = Math.min(v, valor(x - (a * t) / q, y - (b * t) / q)); campo[i] = v; if (m[i] && v < 0.5) { m[i] = 0; if (muroL[f] != null) L2[i] = muroL[f]; } }
+      let v = antes[i]; for (let t = 1; t <= q; t++) v = Math.min(v, valor(x - (a * t) / q, y - (b * t) / q)); campo[i] = v; if (m[i] && v < 0.5) { m[i] = 0; if (muroL[f] != null) { L2[i] = muroL[f]; tapado[i] = f + 1; } } }
+    // Entre el canto y el muro queda una línea a medio tono: también es canto. Si no se quita, parece el borde de la letra (pasaba por dentro de la U).
+    const r3 = Math.ceil(3 * k), D2 = distancia((i) => !tapado[i], w, h, 1e6), oscura = dentroL(m, L) < medio(muroL.filter((x) => x != null), 0.5);
+    for (let y = r3; y < h - r3; y++) for (let x = r3; x < w - r3; x++) { const i = y * w + x; if (m[i] || tapado[i] || D2[i] > r3 + 1) continue; let f = -1; for (let q = 1; q <= r3 && f < 0; q++) for (const o of [i - q, i + q, i - q * w, i + q * w]) if (tapado[o]) { f = tapado[o] - 1; break; } if (f >= 0) L2[i] = oscura ? Math.max(L2[i], muroL[f]) : Math.min(L2[i], muroL[f]); }
     return { L: L2 };
   }
   // Mejora de la imagen antes de dibujar: en un metal o acrílico brillante la luz engaña (reflejos, canto iluminado, sombra), pero el
@@ -1928,16 +1937,18 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
   function ajustarRenglon(T, mira, k, esc) {
     const G = T.map((t) => { const P = t.lazos.flatMap(aPuntos), X = P.map((p) => p[0]), Y = P.map((p) => p[1]), a = Math.min(...X), b = Math.max(...X), c = Math.min(...Y), d = Math.max(...Y); return { x: (a + b) / 2, y: (c + d) / 2, W: Math.max(1, b - a), H: Math.max(1, d - c) }; });
     if (Math.max(...G.map((g) => g.H)) * esc < 45) return; // en un texto chico la foto no da para corregir la fuente: queda tal cual
-    const orig = T.map((t) => t.lazos), N = 2 + 5 * T.length, val = new Float64Array(N), lados = orig.map((lazos) => lazos.map((S) => { const p = aPuntos(S), dentro = lazos.filter((o) => o !== S).filter((o) => { const q = aPuntos(o), r = p[0]; let d = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if (q[i][1] > r[1] !== q[j][1] > r[1] && r[0] < ((q[j][0] - q[i][0]) * (r[1] - q[i][1])) / (q[j][1] - q[i][1]) + q[i][0]) d = !d; return d; }).length % 2; return areaPoli(p) > 0 === !dentro ? -1 : 1; }));
-    // al = [grosor parado, grosor acostado]; por letra: corrida x, corrida y, ancho, alto, inclinación
-    const mover = (l, q, S) => { const g = G[l], v = 2 + 5 * l, sale = lados[l][q], m = S.length, fin = (x) => (x.l ? x.l[1] : x.c[3]), ini = (x) => (x.l || x.c)[0], dir = (x, f) => { if (x.l) return unit(sub(x.l[1], x.l[0])); const a = f ? sub(x.c[3], x.c[2]) : sub(x.c[1], x.c[0]); return largo(a) > 0.05 ? unit(a) : unit(sub(x.c[3], x.c[0])); }, nor = (t) => [t[1] * sale, -t[0] * sale], peso = (n) => val[0] * n[0] * n[0] + val[1] * n[1] * n[1];
-      const afin = ([x, y]) => [x + val[v] + (val[v + 2] * (x - g.x)) / g.W + (val[v + 4] * (y - g.y)) / g.H, y + val[v + 1] + (val[v + 3] * (y - g.y)) / g.H];
-      const nodos = S.map((x, i) => { const a = nor(dir(S[(i + m - 1) % m], true)), b = nor(dir(x, false)), sa = peso(a), sb = peso(b), D = a[0] * b[1] - a[1] * b[0]; const d = Math.abs(D) < 0.25 ? por(unit(suma(a, b)), (sa + sb) / 2) : [(sa * b[1] - sb * a[1]) / D, (a[0] * sb - b[0] * sa) / D]; return suma(ini(x), d); });
-      return S.map((x, i) => { const A = nodos[i], Z = nodos[(i + 1) % m]; if (x.l) return { l: [afin(A), afin(Z)] }; const f = largo(sub(Z, A)) / Math.max(0.01, largo(sub(fin(x), ini(x)))); return { c: [A, suma(A, por(sub(x.c[1], x.c[0]), f)), suma(Z, por(sub(x.c[2], x.c[3]), f)), Z].map(afin) }; }); };
-    for (let vuelta = 0; vuelta < 8; vuelta++) {
+    const orig = T.map((t) => t.lazos), N = 2 + 7 * T.length, val = new Float64Array(N), lados = orig.map((lazos) => lazos.map((S) => { const p = aPuntos(S), dentro = lazos.filter((o) => o !== S).filter((o) => { const q = aPuntos(o), r = p[0]; let d = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if (q[i][1] > r[1] !== q[j][1] > r[1] && r[0] < ((q[j][0] - q[i][0]) * (r[1] - q[i][1])) / (q[j][1] - q[i][1]) + q[i][0]) d = !d; return d; }).length % 2; return areaPoli(p) > 0 === !dentro ? -1 : 1; }));
+    // E, F y H: la barra del medio va más arriba o más abajo según el diseño; sube o baja entera
+    const palo = orig.map((lazos) => lazos.every((S) => S.every((x) => { if (!x.l) return false; const d = sub(x.l[1], x.l[0]); return Math.min(Math.abs(d[0]), Math.abs(d[1])) < 0.02 * largo(d); }))), barra = (l, y) => palo[l] && Math.abs(y - G[l].y) < 0.28 * G[l].H;
+    // al = [grosor parado, grosor acostado]; por letra: corrida x, corrida y, ancho, alto, inclinación, y cuánto se aparta su grosor del de las demás (igual en todos sus brazos), barra del medio
+    const mover = (l, q, S) => { const g = G[l], v = 2 + 7 * l, sale = lados[l][q], m = S.length, fin = (x) => (x.l ? x.l[1] : x.c[3]), ini = (x) => (x.l || x.c)[0], dir = (x, f) => { if (x.l) return unit(sub(x.l[1], x.l[0])); const a = f ? sub(x.c[3], x.c[2]) : sub(x.c[1], x.c[0]); return largo(a) > 0.05 ? unit(a) : unit(sub(x.c[3], x.c[0])); }, nor = (t) => [t[1] * sale, -t[0] * sale], peso = (n) => (val[0] + val[v + 5]) * n[0] * n[0] + val[1] * n[1] * n[1];
+      const afin = ([x, y]) => [x + val[v] + (val[v + 2] * (x - g.x)) / g.W + (val[v + 4] * (y - g.y)) / g.H, y + val[v + 1] + (barra(l, y) ? val[v + 6] : 0) + (val[v + 3] * (y - g.y)) / g.H];
+      const nodos = S.map((x, i) => { const a = nor(dir(S[(i + m - 1) % m], true)), b = nor(dir(x, false)), sa = peso(a), sb = peso(b), D = a[0] * b[1] - a[1] * b[0]; const d = Math.abs(D) < 0.25 ? ((n) => suma(por(n, peso(n)), por([-n[1], n[0]], 2 * (val[1] - val[0] - val[v + 5]) * n[0] * n[1])))(unit(suma(a, b))) : [(sa * b[1] - sb * a[1]) / D, (a[0] * sb - b[0] * sa) / D]; return suma(ini(x), d); });
+      return S.map((x, i) => { const A = nodos[i], Z = nodos[(i + 1) % m]; if (x.l) return { l: [afin(A), afin(Z)] }; const V0 = sub(fin(x), ini(x)), V1 = sub(Z, A), f = largo(V1) / Math.max(0.01, largo(V0)), ma = (h) => { const u = unit(h), a = punto2(V0, u); return Math.abs(a) > 0.3 * largo(V0) ? Math.max(0.5 * f, Math.min(2 * f, punto2(V1, u) / a)) : f; }, h1 = sub(x.c[1], x.c[0]), h2 = sub(x.c[2], x.c[3]); return { c: [A, suma(A, por(h1, ma(h1))), suma(Z, por(h2, ma(h2))), Z].map(afin) }; }); };
+    for (let vuelta = 0; vuelta < 12; vuelta++) {
       const M = new Float64Array(N * N), B = new Float64Array(N), pone = (F, d, p) => { for (const [i, a] of F) { B[i] += p * a * d; for (const [j, b] of F) M[i * N + j] += p * a * b; } };
-      orig.forEach((lazos, l) => lazos.forEach((S0, q) => { const g = G[l], v = 2 + 5 * l, sale = lados[l][q]; for (const x of mover(l, q, S0)) { const c = x.c || [x.l[0], suma(x.l[0], por(sub(x.l[1], x.l[0]), 1 / 3)), suma(x.l[0], por(sub(x.l[1], x.l[0]), 2 / 3)), x.l[1]], d = largo(sub(c[3], c[0])), n = Math.max(2, Math.round(d / (2 * k))); for (let t = 0; t < n; t++) { const u = (t + 0.5) / n, P = bez(c, u), T1 = unit(sub(bez(c, Math.min(1, u + 0.02)), bez(c, Math.max(0, u - 0.02)))), nx = T1[1] * sale, ny = -T1[0] * sale, o = mira(P[0], P[1], nx, ny); if (!o) continue; const p = ((o.p * d) / n) / (1 + (o.d / (2 * k)) ** 2) ** 2; pone([[0, nx * nx], [1, ny * ny], [v, nx], [v + 1, ny], [v + 2, (nx * (P[0] - g.x)) / g.W], [v + 3, (ny * (P[1] - g.y)) / g.H], [v + 4, (nx * (P[1] - g.y)) / g.H]], o.d, p); } } }));
-      for (let i = 0; i < N; i++) { const p = i < 2 ? 1 : (i - 2) % 5 < 2 ? 5 : 60; M[i * N + i] += p; B[i] -= p * val[i]; }
+      orig.forEach((lazos, l) => lazos.forEach((S0, q) => { const g = G[l], v = 2 + 7 * l, sale = lados[l][q]; for (const x of mover(l, q, S0)) { const c = x.c || [x.l[0], suma(x.l[0], por(sub(x.l[1], x.l[0]), 1 / 3)), suma(x.l[0], por(sub(x.l[1], x.l[0]), 2 / 3)), x.l[1]], d = largo(sub(c[3], c[0])), n = Math.max(2, Math.round(d / (2 * k))); for (let t = 0; t < n; t++) { const u = (t + 0.5) / n, P = bez(c, u), T1 = unit(sub(bez(c, Math.min(1, u + 0.02)), bez(c, Math.max(0, u - 0.02)))), nx = T1[1] * sale, ny = -T1[0] * sale, o = mira(P[0], P[1], nx, ny); if (!o) continue; const p = ((o.p * d) / n) / (1 + (o.d / ((vuelta < 6 ? 6 : 3) * k)) ** 2) ** 2; pone([[0, nx * nx], [1, ny * ny], [v, nx], [v + 1, ny], [v + 2, (nx * (P[0] - g.x)) / g.W], [v + 3, (ny * (P[1] - g.y)) / g.H], [v + 4, (nx * (P[1] - g.y)) / g.H], [v + 5, nx * nx], [v + 6, barra(l, P[1]) ? ny : 0]], o.d, p); } } }));
+      for (let i = 0; i < N; i++) { const p = i < 2 ? 1 : [1, 1, 4, 90, 12, 8, 3][(i - 2) % 7]; M[i * N + i] += p; B[i] -= p * val[i]; }
       for (let i = 0; i < N; i++) for (let j = 0; j <= i; j++) { let z = M[i * N + j]; for (let q = 0; q < j; q++) z -= M[i * N + q] * M[j * N + q]; if (i === j) { if (!(z > 0)) return; M[i * N + i] = Math.sqrt(z); } else M[i * N + j] = z / M[j * N + j]; }
       for (let i = 0; i < N; i++) { let z = B[i]; for (let q = 0; q < i; q++) z -= M[i * N + q] * B[q]; B[i] = z / M[i * N + i]; } for (let i = N - 1; i >= 0; i--) { let z = B[i]; for (let q = i + 1; q < N; q++) z -= M[q * N + i] * B[q]; B[i] = z / M[i * N + i]; }
       for (let i = 0; i < N; i++) val[i] = Math.max(-7 * k, Math.min(7 * k, val[i] + B[i]));
@@ -1962,21 +1973,69 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     }
     return S;
   }
+  // Corta un tramo en `u` (0 a 1): las dos partes siguen exactamente el mismo dibujo.
+  function partir(x, u) {
+    if (x.l) { const q = suma(por(x.l[0], 1 - u), por(x.l[1], u)); return [{ l: [x.l[0], q] }, { l: [q, x.l[1]] }]; }
+    const m = (a, b) => suma(por(a, 1 - u), por(b, u)), [a, b, c, d] = x.c, ab = m(a, b), bc = m(b, c), cd = m(c, d), e = m(ab, bc), f = m(bc, cd), g = m(e, f); return [{ c: [a, ab, e, g] }, { c: [g, f, cd, d] }];
+  }
+  const puntoEn = (x, u) => (x.l ? suma(por(x.l[0], 1 - u), por(x.l[1], u)) : bez(x.c, u));
+  // Una punta que la foto dejó roma: un tramo corto entre dos largos que vienen a juntarse. Los largos siguen su camino hasta encontrarse.
+  function puntasFinas(S, k) {
+    const ini = (x) => (x.l || x.c)[0], fin = (x) => (x.l ? x.l[1] : x.c[3]), curva = (x) => x.c || [x.l[0], suma(x.l[0], por(sub(x.l[1], x.l[0]), 1 / 3)), suma(x.l[0], por(sub(x.l[1], x.l[0]), 2 / 3)), x.l[1]];
+    for (let i = 0; i < S.length && S.length > 4; i++) {
+      // el tramo romo puede ser uno o dos pedazos seguidos
+      for (const cuantos of [2, 1]) {
+        const m = S.length, a = (i + m - 1) % m, z = (i + cuantos - 1) % m, b = (i + cuantos) % m; if (a === b) continue; const A = ini(S[i]), B = fin(S[z]), L = largo(sub(B, A)), mide = (x) => largo(sub(fin(x), ini(x))); if (L < 0.4 * k || L > 13 * k || mide(S[a]) < 3 * L || mide(S[b]) < 3 * L) continue;
+        const ca = curva(S[a]), cb = curva(S[b]), ta = unit(sub(ca[3], bez(ca, 0.85))), tb = unit(sub(cb[0], bez(cb, 0.15))), abre = Math.PI - angulo(ta, por(tb, -1)); if (abre > 1.5 || abre < 0.05) continue;
+        const d = ta[0] * tb[1] - ta[1] * tb[0], r = sub(B, A), u = (r[0] * tb[1] - r[1] * tb[0]) / d, v = (r[0] * ta[1] - r[1] * ta[0]) / d; if (u < 0 || v < 0 || u > 16 * k || v > 16 * k) continue;
+        const Q = suma(A, por(ta, u)), T = []; S.forEach((x, q) => { const e = (q - i + m) % m; if (!e) T.push({ l: [A, Q] }, { l: [Q, B], fina: true }); else if (e >= cuantos) T.push(x); }); S = T; i++; break;
+      }
+    }
+    return S;
+  }
+  // Quita el temblor de un borde medido en la foto sin tocar sus esquinas ni sus puntas.
+  function sinTemblor(l, k) {
+    const p = remuestrear(l, 1), n = p.length, b = Math.round(9 * k), s = 4 * k, R = Math.round(2.5 * s), en = (i) => p[((i % n) + n) % n], G = Array.from({ length: 2 * R + 1 }, (_, t) => Math.exp(-((t - R) ** 2) / (2 * s * s)));
+    const dobla = p.map((q, i) => angulo(unit(sub(q, en(i - b))), unit(sub(en(i + b), q)))), libre = p.map((_, i) => { let d = R; for (let t = 0; t <= R; t++) if (dobla[(i + t) % n] > 1.15 || dobla[(i - t + n) % n] > 1.15) { d = t; break; } return d; });
+    return p.map((q, i) => { const r = Math.max(0, libre[i] - b * 0.5) | 0; if (r < 2) return q; let x = 0, y = 0, c = 0; for (let t = -r; t <= r; t++) { const g = G[t + R], e = en(i + t); x += e[0] * g; y += e[1] * g; c += g; } return [x / c, y / c]; });
+  }
+  // Dos caras de una misma figura, una pegada a la otra (la llama: cinta clara y cinta de color). El borde de afuera se dibuja una sola vez, como una
+  // figura entera, y la línea que las divide también: es la MISMA para las dos, sin huecos ni cruces.
+  function carasUnidas(ma, mb, w, h, k) {
+    const n = w * h, mayor = (m) => { const F = componentes(m, w, h, 1), t = F.tam.indexOf(Math.max(...F.tam)), r = new Uint8Array(n); let todo = 0; F.tam.forEach((x) => (todo += x)); for (let i = 0; i < n; i++) if (m[i] && F.lab[i] === t) r[i] = 1; const H = componentes(r, w, h, 0); for (let i = 0; i < n; i++) if (!r[i] && !H.toca[H.lab[i]] && H.tam[H.lab[i]] < n * 0.002) r[i] = 1; return F.tam[t] > todo * 0.6 ? r : null; };
+    const A = mayor(ma), B = mayor(mb); if (!A || !B) return null;
+    const U = new Uint8Array(n), da = distancia((i) => !A[i], w, h, 1e6), db = distancia((i) => !B[i], w, h, 1e6); for (let i = 0; i < n; i++) U[i] = A[i] || B[i] || (da[i] <= 1.5 && db[i] <= 1.5) ? 1 : 0;
+    const borde = (m) => contornos({ w, h, campo: gauss(Float32Array.from(m), w, h, 1) }, 1).sort((x, y) => Math.abs(areaPoli(y)) - Math.abs(areaPoli(x)))[0], lu = sinTemblor(borde(U), k); let S = disenar(lu, 1, 1.15 * k); if (!S) return null; S = puntasFinas(sinOlas(sinEscalon(S, k), k, 2 * k), k);
+    // la línea que divide: el borde de A que queda adentro de la figura entera
+    const D = distancia((i) => U[i] === 1, w, h, 1e6), la = remuestrear(borde(A), 1), m = la.length, dentroU = la.map((q) => D[Math.max(0, Math.min(h - 1, Math.round(q[1]))) * w + Math.max(0, Math.min(w - 1, Math.round(q[0])))] > 2.2 * k); let mejor = null;
+    for (let i = 0; i < m; i++) if (dentroU[i] && !dentroU[(i + m - 1) % m]) { let j = i, falta = 0, ult = i; while (j - i < m && falta < 8 * k) { if (dentroU[j % m]) { falta = 0; ult = j; } else falta++; j++; } if (!mejor || ult - i > mejor[1] - mejor[0]) mejor = [i, ult]; } if (!mejor || mejor[1] - mejor[0] < 40 * k) return null;
+    const q0 = Array.from({ length: mejor[1] - mejor[0] + 1 }, (_, t) => la[(mejor[0] + t) % m]), van = Math.round(5 * k), q = q0.map((_, t) => { let x = 0, y = 0, c = 0; for (let e = -Math.min(van, t, q0.length - 1 - t); e <= Math.min(van, t, q0.length - 1 - t); e++) { x += q0[t + e][0]; y += q0[t + e][1]; c++; } return [x / c, y / c]; });
+    // cada punta de la línea sigue derecho hasta el borde de afuera
+    const pol = S.flatMap((x, i) => Array.from({ length: 40 }, (_, t) => ({ i, u: t / 40, p: puntoEn(x, t / 40) }))), hasta = (P, d) => { let r = null; pol.forEach((e, t) => { const f = pol[(t + 1) % pol.length], v = sub(f.p, e.p), g = d[0] * v[1] - d[1] * v[0]; if (Math.abs(g) < 1e-9) return; const o = sub(e.p, P), a = (o[0] * v[1] - o[1] * v[0]) / g, b = (o[0] * d[1] - o[1] * d[0]) / g; if (a > -1 && a < 30 * k && b >= 0 && b <= 1 && (!r || a < r.a)) r = { a, i: e.i, u: e.u + b / 40, p: suma(P, por(d, a)) }; }); return r; }, lejos = Math.min(Math.round(14 * k), q.length >> 2), z = q.length - 1;
+    const e0 = hasta(q[0], unit(sub(q[0], q[lejos]))), e1 = hasta(q[z], unit(sub(q[z], q[z - lejos]))); if (!e0 || !e1) return null;
+    const linea = [e0.p, ...q.slice(1, -1), e1.p], C = []; ajustar(linea, unit(sub(linea[lejos], linea[0])), unit(sub(linea[z - lejos], linea[z])), (1.7 * k) ** 2, C); let div = C.map((c) => ({ c }));
+    // el borde de afuera, de un punto al otro
+    const camino = (x, y) => { const r = []; if (x.i === y.i && y.u > x.u) { const t = partir(S[x.i], x.u)[1]; return [partir(t, (y.u - x.u) / (1 - x.u))[0]]; } r.push(partir(S[x.i], x.u)[1]); for (let i = (x.i + 1) % S.length; i !== y.i; i = (i + 1) % S.length) r.push(S[i]); r.push(partir(S[y.i], y.u)[0]); return r; }, vuelta = (X) => X.slice().reverse().map((x) => (x.l ? { l: [x.l[1], x.l[0]] } : { c: x.c.slice().reverse() })), pega = (X) => X.filter((x) => largo(sub(puntoEn(x, 0), puntoEn(x, 1))) > 0.05);
+    const uno = pega([...camino(e1, e0), ...div]), otro = pega([...camino(e0, e1), ...vuelta(div)]), pts = [uno, otro].map(aPuntos), sirve = (P, M) => { let a = 0, b = 0; for (let i = 0; i < n; i++) if (M[i]) b++; const X = new Uint8Array(n); rellenar(P, w, h, (i) => { X[i] = 1; }); for (let i = 0; i < n; i++) if (X[i] && M[i]) a++; let c = 0; for (let i = 0; i < n; i++) if (X[i]) c++; return a / (b + c - a); };
+    const ra = sirve(pts[0], A), sale = (P, X) => ({ segs: X, l: P }), rA = ra > 0.5 ? [sale(pts[0], uno), sale(pts[1], otro)] : [sale(pts[1], otro), sale(pts[0], uno)]; if (globalThis.__notas) (Imagen.ultimas ??= []).push(["unidas", ra, S.length, C.length]);
+    return Math.min(sirve(rA[0].l, A), sirve(rA[1].l, B)) > 0.85 ? Object.assign(rA, { lleno: [A, B] }) : null;
+  }
   // Un tramo muy corto entre dos largos que dobla para un lado y para el otro no es dibujo: es una mancha de la foto. Si los largos siguen la
   // misma dirección, se unen en uno solo; si no, la punta queda en el primero y el segundo sale derecho desde ahí. Los cortes de esquina (que doblan siempre igual) no se tocan.
   function sinEscalon(S, k) {
     const ini = (x) => (x.l || x.c)[0], fin = (x) => (x.l ? x.l[1] : x.c[3]), mide = (x) => largo(sub(fin(x), ini(x))), curva = (x) => x.c || [x.l[0], suma(x.l[0], por(sub(x.l[1], x.l[0]), 1 / 3)), suma(x.l[0], por(sub(x.l[1], x.l[0]), 2 / 3)), x.l[1]];
     const hacia = (x, f) => { const c = curva(x), d = f ? sub(c[3], c[2]) : sub(c[1], c[0]); return unit(largo(d) > 0.05 ? d : sub(c[3], c[0])); }, gira = (a, b) => Math.atan2(a[0] * b[1] - a[1] * b[0], punto2(a, b));
     for (let i = 0; i < S.length && S.length > 3; i++) {
-      const m = S.length, a = (i + m - 1) % m, b = (i + 1) % m, x = S[i], L = mide(x); if (L < 0.5 * k || L > 22 * k || mide(S[a]) < 4 * L || mide(S[b]) < 4 * L) continue;
+      const m = S.length, a = (i + m - 1) % m, b = (i + 1) % m, x = S[i], L = mide(x); if (L < 0.5 * k || L > 22 * k || mide(S[a]) < 4 * L) continue; const corto = mide(S[b]) < 4 * L;
       const c = curva(x), D = [hacia(S[a], true), hacia(x, false), ...Array.from({ length: 7 }, (_, t) => unit(sub(bez(c, (t + 1.5) / 9), bez(c, (t + 0.5) / 9)))), hacia(x, true), hacia(S[b], false)]; let mas = 0, menos = 0; for (let t = 1; t < D.length; t++) { const g = gira(D[t - 1], D[t]); if (g > 0) mas += g; else menos -= g; }
       if (Math.min(mas, menos) < 0.15) continue;
       const T0 = D[0], T1 = D[D.length - 1], A = ini(x), Z = fin(x), entre = Math.abs(gira(T0, T1)); let q, T;
+      if (corto && !(entre > 1.8 && largo(sub(puntoEn(S[(b + 1) % m], 1), A)) > 4 * L)) continue;
       if (entre < 0.6) { q = por(suma(A, Z), 0.5); T = unit(suma(T0, T1)); }
       else { // en una punta los dos largos quedan como están: el segundo sale derecho desde la punta y se le une un poco más allá
-        const cb = curva(S[b]); let u = 0.02; while (u < 0.4 && largo(sub(bez(cb, u), A)) < 2 * L) u += 0.02; if (u >= 0.4) continue;
+        const b2 = corto && largo(sub(fin(S[b]), A)) < 2.2 * L ? (b + 1) % m : b, cb = curva(S[b2]); let u = 0.02; while (u < 0.4 && largo(sub(bez(cb, u), A)) < 2 * L) u += 0.02; if (u >= 0.4) continue;
         const P = bez(cb, u), p01 = suma(por(cb[0], 1 - u), por(cb[1], u)), p12 = suma(por(cb[1], 1 - u), por(cb[2], u)), p23 = suma(por(cb[2], 1 - u), por(cb[3], u)), e = suma(por(p12, 1 - u), por(p23, u)), d = suma(por(p01, 1 - u), por(p12, u)), H = largo(sub(P, A)) / 3;
-        S = S.slice(); S[i] = { c: [A, suma(A, por(unit(sub(P, A)), H)), sub(P, por(unit(sub(e, d)), H)), P] }; S[b] = { c: [P, e, p23, cb[3]] }; continue;
+        S = S.slice(); S[i] = { c: [A, suma(A, por(unit(sub(P, A)), H)), sub(P, por(unit(sub(e, d)), H)), P] }; S[b2] = { c: [P, e, p23, cb[3]] }; if (b2 !== b) S.splice(b, 1); continue;
       }
       const pa = curva(S[a]), pb = curva(S[b]); S = S.slice();
       S[a] = { c: [pa[0], pa[1], sub(q, por(T, largo(sub(pa[3], pa[2])))), q] }; S[b] = { c: [q, suma(q, por(T, largo(sub(pb[1], pb[0])))), pb[2], pb[3]] };
@@ -2108,7 +2167,7 @@ const llenas = dentro.filter((b) => b.lleno), junto = (a, b) => Math.hypot(a.x -
     const cara = soloCara(m, campo, C, L, w, h, k), detalle = { L: cara ? cara.L : L, claro, m0: Uint8Array.from(m) }; detalle.letras = op.fuente === false ? [] : await reconocerLetras(detalle, w, h, foto.width / w); if (detalle.letras.length) { const mira = miraBorde(detalle.L, w, h, k, claro ? -1 : 1, 5 * k, 3); for (const r of new Set(detalle.letras.map((t) => t.renglon))) intentar(() => ajustarRenglon(detalle.letras.filter((t) => t.renglon === r), mira, k, foto.width / w)); } const calco = await calcar(foto, m, w, h, claro); for (let i = 0; i < n; i++) if (calco.m[i] !== m[i]) { m[i] = calco.m[i]; campo[i] = m[i]; }
 const encima = calco.piezas?.some((p) => p.exacta) ? distancia((i) => !calco.piezas.some((p) => p.exacta && p.m[i]), w, h, 1e6) : null, pulirDibujos = (g, otras, det) => { if (!limpiarDibujos(g, g === m ? campo : null, C, L, w, h, k, detalle.letras, det, otras, encima && ((i) => encima[i] < 8 * k))) return; const e = dibujosExactos(g, w, h, k, det.limpia, calco.bolas, L); if (e) { det.trazos = e.trazos; det.lleno = e.lleno; } if (g === m) for (let i = 0; i < n; i++) if (det.limpia[i] || e?.lleno[i]) campo[i] = m[i]; };
     for (const p of calco.piezas || []) if (p.texto) { const letras = await letrasSueltas(p.m, w, h, detalle.letras[0]?.fuente); if (letras) p.detalle = { L: detalle.L, claro, m0: p.m, letras }; }
-    if (calco.piezas) { for (const p of calco.piezas) if (!p.exacta && !p.texto) { p.detalle = { ...detalle, ...(calco.degradado ? { alisar: k } : {}) }; pulirDibujos(p.m, (i) => calco.piezas.some((o) => o !== p && o.m[i]), p.detalle); } const con = calco.piezas.filter((p) => p.detalle?.trazos); if (con.length) { detalle.trazos = con.flatMap((p) => p.detalle.trazos); detalle.lleno = new Uint8Array(n); for (const p of con) for (let i = 0; i < n; i++) if (p.detalle.lleno[i]) detalle.lleno[i] = 1; for (let i = 0; i < n; i++) { let v = 0; for (const p of calco.piezas) if (p.m[i]) { v = 1; break; } if (con.some((p) => p.detalle.lleno[i])) v = 1; else if (con.some((p) => p.detalle.limpia[i])) v = calco.piezas.some((p) => p.m[i]) ? 1 : 0; else v = m[i]; if (m[i] !== v) { m[i] = v; campo[i] = v; } } } } else pulirDibujos(m, null, detalle);
+    if (calco.piezas) { for (const p of calco.piezas) if (p.trazos) p.detalle = { ...detalle, trazos: p.trazos, lleno: p.lleno, limpia: p.lleno }; else if (!p.exacta && !p.texto) { p.detalle = { ...detalle, ...(calco.degradado ? { alisar: k } : {}) }; pulirDibujos(p.m, (i) => calco.piezas.some((o) => o !== p && o.m[i]), p.detalle); } const con = calco.piezas.filter((p) => p.detalle?.trazos); if (con.length) { detalle.trazos = con.flatMap((p) => p.detalle.trazos); detalle.lleno = new Uint8Array(n); for (const p of con) for (let i = 0; i < n; i++) if (p.detalle.lleno[i]) detalle.lleno[i] = 1; for (let i = 0; i < n; i++) { let v = 0; for (const p of calco.piezas) if (p.m[i]) { v = 1; break; } if (con.some((p) => p.detalle.lleno[i])) v = 1; else if (con.some((p) => p.detalle.limpia[i])) v = calco.piezas.some((p) => p.m[i]) ? 1 : 0; else v = m[i]; if (m[i] !== v) { m[i] = v; campo[i] = v; } } } } else pulirDibujos(m, null, detalle);
     const Q = M.van.filter((_, i) => M.quedan[i]), firme = Q.reduce((a, o) => a + o.firme * o.per, 0) / Q.reduce((a, o) => a + o.per, 0);
     const bn = { m, campo: gauss(campo, w, h, 1), w, h, umbral: 128, invertida: claro, tenues: 0, colores: 0, dudoso: 1 - firme, zonas: [], escala: foto.width / w, detalle }, v = await vectorizar(bn, op); ubicar(v, bn, foto, op);
     const capas = calco.piezas ? await enPiezas(calco.piezas, foto, w, h, op, detalle) : {};
@@ -2315,14 +2374,28 @@ const encima = calco.piezas?.some((p) => p.exacta) ? distancia((i) => !calco.pie
     for (const s of f.segs) d += s.l ? `L${f3(s.l[1][0])} ${f3(s.l[1][1])}` : `C${f3(s.c[1][0])} ${f3(s.c[1][1])} ${f3(s.c[2][0])} ${f3(s.c[2][1])} ${f3(s.c[3][0])} ${f3(s.c[3][1])}`;
     return d + "Z";
   }
+  // En el dibujo completo, lo que pasa por detrás de una pieza de adelante no se ve: ese tramo del contorno no se dibuja.
+  // La pieza suelta (su propio archivo) sigue entera. Devuelve el trazado de cada figura de `v`, abierto donde queda tapado.
+  function aLaVista(v) {
+    const C = v.capas || [], delante = (i) => C.slice(i + 1).filter((c) => c.adelante).flatMap((c) => c.vector.formas.filter((f) => f.nivel % 2 === 0));
+    const adentro = ([x, y], p) => { let d = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > y !== p[j][1] > y && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) d = !d; return d; };
+    return C.map((c, i) => { const T = delante(i); return c.vector.formas.map((f) => {
+      const cerca = T.filter((t) => t.caja[0] < f.caja[2] && t.caja[2] > f.caja[0] && t.caja[1] < f.caja[3] && t.caja[3] > f.caja[1]); if (!cerca.length) return dTrazado(f);
+      const tapa = (x, u) => { const q = puntoEn(x, u); return cerca.some((t) => adentro(q, t.poli)); }, partes = []; let corta = false;
+      for (const x of f.segs) { let a = 0, antes = tapa(x, 0); const N = 40; for (let n = 1; n <= N; n++) { const ahora = tapa(x, n / N); if (ahora !== antes) { let p = (n - 1) / N, q = n / N; for (let e = 0; e < 18; e++) { const z = (p + q) / 2; if (tapa(x, z) === antes) p = z; else q = z; } if (!antes) partes.push([tramo(x, a, q), true]); else corta = true; a = q; antes = ahora; } } if (!antes) partes.push([tramo(x, a, 1), false]); else { corta = true; if (partes.length) partes[partes.length - 1][1] = true; } }
+      if (!corta) return dTrazado(f); let d = "", seguido = false;
+      for (const [x, fin] of partes) { const t = dTrazado({ segs: [x] }).slice(0, -1); d += seguido ? t.replace(/^M[^LC]*/, "") : t; seguido = !fin; } return d;
+    }); });
+  }
+  const tramo = (x, a, b) => { const y = a > 0 ? partir(x, a)[1] : x; return b < 1 ? partir(y, (b - a) / (1 - a))[0] : y; };
   // modo "relleno": logo negro (K100, #111111) · modo "corte": líneas rojas 0,1 mm (convención de taller)
   function svg(v, modo = "relleno") {
     const W = f3(v.anchoMM), H = f3(v.altoMM);
     const cab = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">\n`;
     const hex = (c) => "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("");
     if (v.capas && modo === "relleno") return cab + v.capas.map((c) => `<g id="${c.nombre.replace(/ /g, "_")}"><path d="${c.vector.formas.map(dTrazado).join("")}" fill="${hex(c.color)}" fill-rule="evenodd"/></g>`).join("\n") + "\n</svg>\n";
-    if (modo === "lineas") { const g = f3(Math.max(v.anchoMM, v.altoMM) / 500), t = (V, c) => `<path d="${V.formas.map(dTrazado).join("")}" fill="${c}" fill-opacity="${v.capas ? 0.35 : 0.1}" fill-rule="evenodd" stroke="#111111" stroke-width="${g}"/>`; return cab + (v.capas ? v.capas.map((c) => t(c.vector, hex(c.color))) : [t(v, "#111111")]).join("\n") + "\n</svg>\n"; }
-    if (modo === "corte") return cab + v.formas.map((f) => `<path d="${dTrazado(f)}" fill="none" stroke="#FF0000" stroke-width="0.1"/>`).join("\n") + "\n</svg>\n";
+    if (modo === "lineas") { const g = f3(Math.max(v.anchoMM, v.altoMM) / 500), t = (V, c, linea) => { const d = V.formas.map(dTrazado).join(""), pinta = `fill="${c}" fill-opacity="${v.capas ? 0.35 : 0.1}" fill-rule="evenodd"`, borde = `stroke="#111111" stroke-width="${g}"`; return !linea || linea === d ? `<path d="${d}" ${pinta} ${borde}/>` : `<path d="${d}" ${pinta}/><path d="${linea}" fill="none" ${borde}/>`; }, L = v.capas && aLaVista(v); return cab + (v.capas ? v.capas.map((c, i) => t(c.vector, hex(c.color), L[i].join(""))) : [t(v, "#111111")]).join("\n") + "\n</svg>\n"; }
+    if (modo === "corte") return cab + (v.capas ? aLaVista(v).flat().filter(Boolean) : v.formas.map(dTrazado)).map((d) => `<path d="${d}" fill="none" stroke="#FF0000" stroke-width="0.1"/>`).join("\n") + "\n</svg>\n";
     return cab + `<path d="${v.formas.map(dTrazado).join("")}" fill="#111111" fill-rule="evenodd"/>\n</svg>\n`;
   }
   // DXF R12 en mm, escala 1:1, capa CORTE, polilíneas cerradas (lo abre RDWorks y LightBurn)

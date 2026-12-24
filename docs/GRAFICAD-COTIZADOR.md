@@ -174,3 +174,13 @@ Correcciones de GRAFICAD sobre la lámina de letras de la v0.24 (la U de FUELS, 
 - Coincidencia con la foto (a 2,5 px o menos): corona 99,3 %, Next 97,4 % (antes 97,8 %), Vanity 91,5 % (antes 93,2 %). Baja un poco porque ya no se deforma la letra para seguir la foto; en Vanity la fuente reconocida no es idéntica (se nota en las puntas de la T).
 - Pruebas: celular y CRM sin fallos; las 97 imágenes de siempre, sin diferencias.
 
+## v0.26 — solo la cara de la letra, puntas finas y una sola línea entre dos colores (24/12/2026)
+
+Correcciones de GRAFICAD sobre las láminas de la v0.25 (la U de FUELS, la llama y la esfera de Next).
+
+- **Letra corpórea:** la sombra que queda entre el costado y la pared ya no se toma como borde (`soloCara`). Cada letra puede apartarse un poco del grosor del renglón, igual en todos sus brazos, y en E, F y H la barra del medio sube o baja entera (`ajustarRenglon`).
+- **Dos colores pegados** (gris y azul): se dibuja el contorno de los dos juntos y una sola línea compartida (`carasUnidas`). Las puntas que la foto dejó romas se afinan (`puntasFinas`).
+- **Lo que pasa por detrás no se dibuja:** en el dibujo completo (corte y líneas) no aparece el borde tapado por la pieza de adelante (`aLaVista`). El archivo de cada pieza suelta y el DXF siguen con la pieza entera.
+- Coincidencia con la foto (a 2,5 px o menos): corona 99,3 %, Next 98,5 % (antes 97,4 %), Vanity 92,3 % (antes 91,5 %).
+- Pruebas: celular y CRM sin fallos; las 97 imágenes de siempre, sin diferencias.
+- Pendiente: letra original de Vanity.
