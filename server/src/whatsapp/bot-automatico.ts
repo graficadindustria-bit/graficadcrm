@@ -39,23 +39,25 @@ export async function intentarResponderAutomaticamente(
   // Si el cliente está contestando una pregunta de un flujo, sigue ese flujo.
   if (await continuarFlujo(sock, lineaId, empresaId, conversacionId, telefono, textoCliente)) return;
 
-  // Chat en curso con un número de prueba: la IA responde en vez de las reglas fijas.
-  // Si la IA falla (sin crédito, error), se siguen usando las respuestas guardadas.
-  let iaYaIntento = false;
-  if (await iaTomaElChat(conversacionId, telefono)) {
-    iaYaIntento = true;
-    if ((await iaResponderSola(sock, empresaId, conversacionId, telefono, textoCliente)) === 'ok') return;
-  }
-
   const { data: reglas, error } = await supabase
     .from('respuestas_automaticas')
     .select('id, tipo, flujo, palabra_clave, palabras_clave, modo_coincidencia, tolerancia_errores, disparador, pasos, demora_segundos')
     .eq('empresa_id', empresaId)
     .eq('activo', true);
 
+  const regla = !error && reglas?.length ? await elegirRegla(reglas, conversacionId, textoCliente) : null;
+
+  // Chat en curso con un número de prueba: la IA responde en vez de las reglas fijas,
+  // salvo las de muestras (la IA no puede enviar imágenes).
+  // Si la IA falla (sin crédito, error), se siguen usando las respuestas guardadas.
+  let iaYaIntento = false;
+  if (!(regla && esReglaDeMuestras(regla)) && (await iaTomaElChat(conversacionId, telefono))) {
+    iaYaIntento = true;
+    if ((await iaResponderSola(sock, empresaId, conversacionId, telefono, textoCliente)) === 'ok') return;
+  }
+
   if (error || !reglas || reglas.length === 0) return;
 
-  const regla = await elegirRegla(reglas, conversacionId, textoCliente);
   if (!regla) {
     // Ninguna respuesta guardada coincide: la IA responde sola (solo a números de prueba).
     if (!iaYaIntento) await iaResponderSola(sock, empresaId, conversacionId, telefono, textoCliente);
@@ -133,6 +135,14 @@ async function mensajesDelClienteDesde(conversacionId: string, desdeISO?: string
   if (desdeISO) consulta = consulta.gte('creado_en', desdeISO);
   const { count } = await consulta;
   return count ?? 0;
+}
+
+// Reglas que mandan imágenes, y el menú de muestras que las ofrece.
+function esReglaDeMuestras(regla: ReglaCandidata): boolean {
+  return (
+    !!regla.pasos?.some((p) => p.tipo === 'imagen') ||
+    !!regla.palabras_clave?.some((p) => /^muestras( de (neon|letreros))?$/i.test(p))
+  );
 }
 
 // Elige qué regla responde: primero las de palabra clave (la más específica,
