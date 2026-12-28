@@ -4,6 +4,7 @@ dist/
 **/auth_info_*/
 .DS_Store
 *.tsbuildinfo
-.claude/
+.claude/*
+!.claude/agents/
 fichas/
 MANUAL-*.docx
