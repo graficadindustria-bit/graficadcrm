@@ -8,8 +8,8 @@ import { AMBER, TEXTO_PRIMARIO, TEXTO_SECUNDARIO, TEXTO_TERCIARIO } from '../../
 import { Boton, Chip, EncabezadoPagina, EstadoVacio, Tarjeta, useToast } from '../../components/ui';
 import type { Conversacion } from '../../lib/tipos';
 import {
-  LAMINAS, calcularCotizacion, datosNuevos, datosPdf, formatoBs, formatoNumero, itemNuevo, nombreMaterial, numeroCotizacion,
-  escalaArchivo, metrosArchivo, piezasArchivo, textoOrdenCorte, textoParaCliente, type ArchivoCorte, type DatosCotizacion, type ItemCotizacion, type Lamina, type Tarifas,
+  LAMINAS, calcularCotizacion, datosNuevos, datosPdf, formatoBs, formatoNumero, itemNuevo, nombreItem, nombreMaterial, numeroCotizacion,
+  escalaArchivo, metrosArchivo, piezasArchivo, textoOrdenCorte, textoParaCliente, ESMERILADOS, esmeriladoNuevo, metrosEsmerilado, type ArchivoCorte, type DatosCotizacion, type Esmerilado, type ItemCotizacion, type Lamina, type Tarifas,
 } from './tarifas';
 import { faltaInstalar, useTarifas } from './useTarifas';
 import { nombreArchivoPdf, pdfCotizacion } from './pdfCotizacion';
@@ -44,6 +44,35 @@ const ESTADO: Record<Estado, { texto: string; color: string }> = {
 const campo = 'w-full rounded-lg px-2.5 py-2 text-[13.5px] outline-none';
 const campoStyle = { border: '1px solid var(--line-2)', backgroundColor: 'var(--surface-2)', color: 'var(--fg)' } as const;
 const etiqueta = 'block text-[11.5px] font-semibold mb-1';
+
+// El ancho del rollo se repite de un trabajo a otro: se recuerda en este equipo.
+const CLAVE_ROLLO = 'graficad_rollo_esmerilado';
+const rolloGuardado = () => { try { return Number(localStorage.getItem(CLAVE_ROLLO)) || 0; } catch { return 0; } };
+
+function CamposEsmerilado({ id, valor: e, onCambiar }: { id: string; valor: Esmerilado; onCambiar: (e: Esmerilado) => void }) {
+  const poner = (c: Partial<Esmerilado>) => onCambiar({ ...e, ...c });
+  return (
+    <>
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
+        <div className="min-w-0">
+          <label htmlFor={`et-${id}`} className={etiqueta} style={{ color: TEXTO_SECUNDARIO }}>Vinilo</label>
+          <select id={`et-${id}`} value={e.tipo} onChange={(x) => { const n = ESMERILADOS.find((q) => q.tipo === x.target.value); if (n) poner(n); }} className={campo} style={campoStyle}>
+            {ESMERILADOS.map((q) => <option key={q.tipo}>{q.tipo}</option>)}
+          </select>
+        </div>
+        <CampoNumero id={`ep-${id}`} label="Bs por metro de rollo" valor={e.precioMetro} onCambiar={(v) => poner({ precioMetro: v ?? 0 })} />
+        <CampoNumero id={`ea-${id}`} label="Ancho del vidrio (cm)" valor={e.anchoCm} onCambiar={(v) => poner({ anchoCm: v ?? 0 })} />
+        <CampoNumero id={`eh-${id}`} label="Alto del vidrio (cm)" valor={e.altoCm} onCambiar={(v) => poner({ altoCm: v ?? 0 })} />
+        <CampoNumero id={`er-${id}`} label="Ancho del rollo (cm)" valor={e.rolloCm} onCambiar={(v) => { try { localStorage.setItem(CLAVE_ROLLO, String(v ?? 0)); } catch { /* sin almacenamiento: no se recuerda */ } poner({ rolloCm: v ?? 0 }); }} />
+        <CampoNumero id={`em-${id}`} label="Corte y colocación (Bs por m²)" valor={e.manoM2} onCambiar={(v) => poner({ manoM2: v ?? 0 })} />
+        <CampoNumero id={`ec-${id}`} label="Copias" valor={e.copias} onCambiar={(v) => poner({ copias: v ?? 0 })} />
+      </div>
+      <p className="text-[12px]" style={{ color: metrosEsmerilado(e) ? TEXTO_TERCIARIO : AMBER }}>
+        {metrosEsmerilado(e) ? `${formatoNumero(metrosEsmerilado(e))} m de rollo × ${formatoBs(e.precioMetro)}` : 'Faltan el ancho y el alto del vidrio, y el ancho del rollo.'}
+      </p>
+    </>
+  );
+}
 
 function CampoNumero({ id, label, valor, onCambiar, paso = 1, vacioEsNulo = false, placeholder }: { id: string; label: string; valor: number | null; onCambiar: (v: number | null) => void; paso?: number; vacioEsNulo?: boolean; placeholder?: string }) {
   return (
@@ -199,14 +228,15 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
 
   // Foto del cliente ya vectorizada: el DXF entra igual que un archivo de corte
   // y la foto mejorada queda como imagen de referencia.
-  const usarFoto = async (itemId: string, { dxf, referencia, trabajo, grabadoMin }: FotoLista) => {
+  const usarFoto = async (itemId: string, { dxf, referencia, trabajo, grabadoMin, esmerilado }: FotoLista) => {
     const item = datos.items.find((i) => i.id === itemId);
     if (!usuario || !item) return;
     const leido = await leerArchivoCorte(dxf);
     const info: ArchivoCorte = { ...leido, url: await guardarParaTaller(dxf, usuario.empresa_id) };
     const soloGrabar = trabajo === 'grabar';
     const cambios = cambiosArchivo(item, info);
-    cambiarItem(itemId, soloGrabar
+    if (esmerilado) cambiarItem(itemId, { archivo: info, esmerilado: item.esmerilado ?? esmeriladoNuevo(rolloGuardado()) });
+    else cambiarItem(itemId, soloGrabar
       ? { archivo: info, cortes: [], metros: 0, minutosRdworks: null, grabadoMin, piezas: 1 }
       : { ...cambios, grabadoMin, piezas: (cambios.cortes || []).reduce((t, p) => t + p.cantidad, 0) });
     await subirImagen(itemId, referencia);
@@ -463,6 +493,11 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                   onQuitar={() => cambiarItem(item.id, { archivo: null })}
                   onCambiar={(cambios) => cambiarItem(item.id, cambios)}
                 />
+                <label className="flex items-center gap-2 text-[13px] font-semibold" style={{ color: TEXTO_PRIMARIO }}>
+                  <input type="checkbox" checked={!!item.esmerilado} onChange={(e) => cambiarItem(item.id, { esmerilado: e.target.checked ? esmeriladoNuevo(rolloGuardado()) : null })} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} />
+                  Es vinilo esmerilado para vidrio
+                </label>
+                {item.esmerilado ? <CamposEsmerilado id={item.id} valor={item.esmerilado} onCambiar={(esmerilado) => cambiarItem(item.id, { esmerilado })} /> : <>
                 <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
                   <div className="min-w-0">
                     <label htmlFor={`m-${item.id}`} className={etiqueta} style={{ color: TEXTO_SECUNDARIO }}>Material</label>
@@ -506,6 +541,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                   </p>
                 )}
                 <PiezasPlancha item={item} separacion={tarifas.separacionCorte} onCambiar={(cambios) => cambiarItem(item.id, cambios)} />
+                </>}
               </Tarjeta>
             );
           })}
@@ -549,7 +585,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                     const ci = calculo.items[i];
                     return (
                       <tr key={item.id} style={{ borderBottom: '1px solid var(--line)' }}>
-                        <td className="py-1.5 pr-3" style={{ color: TEXTO_PRIMARIO }}>{item.descripcion.trim() || (ci.material ? nombreMaterial(ci.material) : 'Trabajo')}</td>
+                        <td className="py-1.5 pr-3" style={{ color: TEXTO_PRIMARIO }}>{nombreItem(item, ci)}</td>
                         <td className="py-1.5 text-right whitespace-nowrap" style={{ color: TEXTO_PRIMARIO }}>{formatoBs(ci.total)}</td>
                       </tr>
                     );
@@ -603,7 +639,12 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
               {datos.items.map((item, i) => {
                 const ci = calculo.items[i];
                 const m = ci.material;
-                const datosCorte: [string, string][] = [
+                const datosCorte: [string, string][] = item.esmerilado ? [
+                  ['Material', item.esmerilado.tipo],
+                  ['Rollo', `${formatoNumero(metrosEsmerilado(item.esmerilado))} m de ${formatoNumero(item.esmerilado.rolloCm, 0)} cm`],
+                  ['Vidrio', `${formatoNumero(item.esmerilado.anchoCm, 1)} × ${formatoNumero(item.esmerilado.altoCm, 1)} cm`],
+                  ['Copias', String(item.esmerilado.copias)],
+                ] : [
                   ['Material', m ? nombreMaterial(m) : '—'],
                   ['Lámina', item.lamina === 'ninguna' ? 'Del cliente' : `${formatoNumero(item.laminas, 0)} × ${LAMINAS[item.lamina].nombre.toLowerCase()}`],
                   ['Máquina', item.maquina === 'laser' ? 'Láser' : 'CNC router'],
@@ -642,11 +683,11 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                         ) : null}
                       </div>
                     ) : null}
-                    {!item.cortes?.some((p) => p.ancho > 0 && p.alto > 0) && item.lamina !== 'ninguna' && (
+                    {!item.cortes?.some((p) => p.ancho > 0 && p.alto > 0) && item.lamina !== 'ninguna' && !item.esmerilado && (
                       <div className="text-[12px] mt-1.5" style={{ color: TEXTO_TERCIARIO }}>Para ver cómo va en la plancha, cargá las medidas en «Piezas a cortar» del ítem.</div>
                     )}
                     <div className="text-[12px] mt-1.5 tabular-nums" style={{ color: TEXTO_TERCIARIO }}>
-                      Lámina {formatoBs(ci.precioMaterial)} · Corte {ci.detalleCorte} = {formatoBs(ci.corte)}
+                      {item.esmerilado ? 'Vinilo' : 'Lámina'} {formatoBs(ci.precioMaterial)} · {item.esmerilado ? 'Corte y colocación' : 'Corte'} {ci.detalleCorte} = {formatoBs(ci.corte)}
                       {ci.descuentoRouter ? ` · Router −${formatoBs(ci.descuentoRouter)}` : ''}
                       {ci.grabado ? ` · Grabado ${formatoBs(ci.grabado)}` : ''}
                     </div>

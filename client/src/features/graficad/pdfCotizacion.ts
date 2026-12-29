@@ -3,7 +3,7 @@ import logoGraficad from './logo-graficad-pdf.png';
 import iconoEmail from './pdf-icono-email.png';
 import iconoTelefono from './pdf-icono-telefono.png';
 import iconoDireccion from './pdf-icono-direccion.png';
-import { calcularCotizacion, datosPdf, formatoBs, formatoNumero, nombreMaterial, type DatosCotizacion, type Tarifas } from './tarifas';
+import { calcularCotizacion, datosPdf, formatoBs, formatoNumero, nombreItem, type DatosCotizacion, type Tarifas } from './tarifas';
 
 // PDF de la cotización para el cliente, con el formato de las proformas de
 // Graficad: franja naranja con logo y frase, "COTIZACIÓN" con cliente y fecha,
@@ -175,7 +175,7 @@ export async function pdfCotizacion(opciones: {
   datos.items.forEach((item, i) => {
     const ci = c.items[i];
     const piezas = Math.max(1, item.piezas || 1);
-    const titulo = item.descripcion.trim() || (ci.material ? nombreMaterial(ci.material) : 'Trabajo');
+    const titulo = nombreItem(item, ci);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
     const lineas: string[] = doc.splitTextToSize(`${i + 1}.- ${titulo}`, COL.anchoDesc);

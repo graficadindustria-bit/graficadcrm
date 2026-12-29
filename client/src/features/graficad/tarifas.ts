@@ -73,6 +73,29 @@ export const PDF_POR_DEFECTO: DatosPdf = {
 
 export const datosPdf = (t: Tarifas): DatosPdf => ({ ...PDF_POR_DEFECTO, ...t.pdf });
 
+/** Vinilo esmerilado para vidrio: se cobra el metro lineal de rollo, más corte y colocación por m². */
+export interface Esmerilado {
+  tipo: string;
+  /** Bs por metro lineal de rollo. */
+  precioMetro: number;
+  anchoCm: number;
+  altoCm: number;
+  rolloCm: number;
+  manoM2: number;
+  copias: number;
+}
+// Costos de Mundo Insumos del 12/11/2026, sin el 10 %.
+export const ESMERILADOS: { tipo: string; precioMetro: number }[] = [
+  { tipo: 'Esmerilado económico 60 mic', precioMetro: 30.7 },
+  { tipo: 'Esmerilado gris 100 mic', precioMetro: 40 },
+  { tipo: 'Esmerilado premium 100 mic', precioMetro: 61.8 },
+];
+export const esmeriladoNuevo = (rolloCm = 0): Esmerilado => ({ ...ESMERILADOS[0], anchoCm: 0, altoCm: 0, rolloCm, manoM2: 0, copias: 1 });
+/** Metros de rollo: los paños van en el sentido que gasta menos. */
+export const metrosEsmerilado = ({ anchoCm: a, altoCm: h, rolloCm: r, copias }: Esmerilado) =>
+  a > 0 && h > 0 && r > 0 ? (Math.min(Math.ceil(a / r) * h, Math.ceil(h / r) * a) / 100) * Math.max(0, copias) : 0;
+export const areaEsmerilado = (e: Esmerilado) => ((e.anchoCm * e.altoCm) / 1e4) * Math.max(0, e.copias);
+
 export interface ItemCotizacion {
   id: string;
   descripcion: string;
@@ -91,6 +114,8 @@ export interface ItemCotizacion {
   cortes?: { ancho: number; alto: number; cantidad: number }[];
   /** Archivo de corte (DXF, SVG o PLT) del que salen metros, minutos y piezas. */
   archivo?: ArchivoCorte | null;
+  /** Si está, el ítem es vinilo esmerilado: no usa lámina ni máquina de corte. */
+  esmerilado?: Esmerilado | null;
 }
 
 export interface ArchivoCorte {
@@ -276,6 +301,13 @@ export interface CalculoItem {
 }
 
 export function calcularItem(item: ItemCotizacion, t: Tarifas): CalculoItem {
+  if (item.esmerilado) {
+    const e = item.esmerilado, metros = metrosEsmerilado(e);
+    const precioMaterial = metros * e.precioMetro;
+    const corte = metros ? areaEsmerilado(e) * e.manoM2 : 0;
+    const detalleCorte = `${formatoNumero(areaEsmerilado(e))} m² × Bs ${formatoNumero(e.manoM2)}/m²`;
+    return { material: undefined, precioMaterial, minutos: null, corte, detalleCorte, descuentoRouter: 0, grabado: 0, total: precioMaterial + corte };
+  }
   const m = t.materiales.find((x) => x.id === item.materialId);
   if (!m) return { material: undefined, precioMaterial: 0, minutos: null, corte: 0, detalleCorte: '', descuentoRouter: 0, grabado: 0, total: 0 };
   const precioMaterial = precioLamina(m, item.lamina, t) * Math.max(0, item.laminas);
@@ -323,12 +355,16 @@ export const numeroCotizacion = (n: number) => `COT-${String(n).padStart(4, '0')
 
 // ---------- Textos para enviar o copiar ----------
 
+/** Cómo se llama el ítem cuando no se escribió qué es. */
+export const nombreItem = (item: ItemCotizacion, c: CalculoItem) =>
+  item.descripcion.trim() || (item.esmerilado ? 'Vinilo esmerilado para vidrio' : c.material ? nombreMaterial(c.material) : 'Trabajo');
+
 /** Lo que recibe el cliente por WhatsApp: solo descripción y precios. */
 export function textoParaCliente(numero: string, cliente: string, d: DatosCotizacion, t: Tarifas): string {
   const c = calcularCotizacion(d, t);
   const lineas = d.items.map((item, i) => {
     const ci = c.items[i];
-    const desc = item.descripcion.trim() || (ci.material ? nombreMaterial(ci.material) : 'Trabajo');
+    const desc = nombreItem(item, ci);
     const mat = ci.material ? ` (${nombreMaterial(ci.material)}, corte ${item.maquina === 'laser' ? 'láser' : 'CNC'})` : '';
     return `• ${desc}${item.descripcion.trim() ? mat : ''}: ${formatoBs(ci.total)}`;
   });
@@ -355,6 +391,14 @@ export function textoOrdenCorte(numero: string, cliente: string, d: DatosCotizac
   const bloques = d.items.map((item, i) => {
     const ci = c.items[i];
     const m = ci.material;
+    const e = item.esmerilado;
+    if (e) return [
+      `${i + 1}. ${nombreItem(item, ci)}`,
+      `   Material: ${e.tipo}, rollo de ${formatoNumero(e.rolloCm, 0)} cm: ${formatoNumero(metrosEsmerilado(e))} m`,
+      `   Vidrio: ${formatoNumero(e.anchoCm, 1)} × ${formatoNumero(e.altoCm, 1)} cm × ${e.copias}`,
+      ...(item.imagen ? [`   Referencia: ${item.imagen}`] : []),
+      ...(item.archivo?.url ? [`   Archivo: ${item.archivo.url}`] : []),
+    ].join('\n');
     return [
       `${i + 1}. ${item.descripcion.trim() || 'Pieza'}`,
       `   Material: ${m ? nombreMaterial(m) : '—'}`,

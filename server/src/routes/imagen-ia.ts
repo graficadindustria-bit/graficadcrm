@@ -1,6 +1,6 @@
 import express, { Router, type Response } from 'express';
 import { env } from '../config/env.js';
-import { ErrorIA, mejorarConChatGPT, revisarConClaude } from '../graficad/imagen-ia.js';
+import { ErrorIA, analizarConClaude, mejorarConChatGPT, revisarConClaude } from '../graficad/imagen-ia.js';
 import { requiereSesion } from '../middleware/autenticacion.js';
 import { supabase } from '../supabase/client.js';
 
@@ -39,13 +39,26 @@ imagenIaRouter.get('/ia/imagen/estado', requiereSesion, (_req, res) => {
   res.json({ chatgpt: !!env.openaiApiKey, claude: !!env.anthropicApiKey });
 });
 
-imagenIaRouter.post('/ia/imagen/mejorar', requiereSesion, cuerpo, async (req, res) => {
-  const { imagen, ancho, alto, nota } = req.body ?? {};
-  if (!esImagen(imagen) || !(ancho > 0) || !(alto > 0)) return res.status(400).json({ error: 'Falta la imagen' });
+const texto = (x: unknown, max: number) => String(x ?? '').trim().slice(0, max);
+
+imagenIaRouter.post('/ia/imagen/analizar', requiereSesion, cuerpo, async (req, res) => {
+  const { imagen } = req.body ?? {};
+  const pedido = texto(req.body?.pedido, 300);
+  if (!esImagen(imagen) || !pedido) return res.status(400).json({ error: 'Falta la imagen o la observación' });
   try {
-    const empresa = req.usuarioAutenticado!.empresa_id;
-    if (env.openaiApiKey) gastarUso(empresa);
-    res.json({ imagen: await mejorarConChatGPT(imagen, ancho, alto, String(nota ?? '').slice(0, 300), await correccionesDe(empresa)) });
+    // Se cuenta aparte del tope de ChatGPT, para que una imagen no gaste dos.
+    if (env.anthropicApiKey) gastarUso(`${req.usuarioAutenticado!.empresa_id}|analizar`);
+    res.json(await analizarConClaude(imagen, pedido));
+  } catch (e) { responderError(res, e); }
+});
+
+imagenIaRouter.post('/ia/imagen/mejorar', requiereSesion, cuerpo, async (req, res) => {
+  const { imagen, ancho, alto } = req.body ?? {};
+  const indicaciones = texto(req.body?.indicaciones, 12_000);
+  if (!esImagen(imagen) || !(ancho > 0) || !(alto > 0) || !indicaciones) return res.status(400).json({ error: 'Falta la imagen' });
+  try {
+    if (env.openaiApiKey) gastarUso(req.usuarioAutenticado!.empresa_id);
+    res.json({ imagen: await mejorarConChatGPT(imagen, ancho, alto, indicaciones) });
   } catch (e) { responderError(res, e); }
 });
 
@@ -53,6 +66,6 @@ imagenIaRouter.post('/ia/imagen/revisar', requiereSesion, cuerpo, async (req, re
   const { original, mejorada } = req.body ?? {};
   if (!esImagen(original) || !esImagen(mejorada)) return res.status(400).json({ error: 'Faltan las imágenes' });
   try {
-    res.json(await revisarConClaude(original, mejorada, await correccionesDe(req.usuarioAutenticado!.empresa_id)));
+    res.json(await revisarConClaude(original, mejorada, texto(req.body?.pedido, 300) || 'todo el diseño', await correccionesDe(req.usuarioAutenticado!.empresa_id)));
   } catch (e) { responderError(res, e); }
 });
