@@ -22,6 +22,7 @@ const GENERALES: { k: keyof Omit<Tarifas, 'materiales' | 'lineaCotizaciones' | '
   { k: 'utilidadMediano', label: 'Utilidad en medianos', unidad: '%' },
   { k: 'utilidadGrande', label: 'Utilidad en grandes', unidad: '%' },
   { k: 'doblado', label: 'Doblado', unidad: 'Bs cada uno, cualquier tamaño' },
+  { k: 'lonaM2', label: 'Lona con impresión', unidad: 'Bs por m², precio al cliente' },
   { k: 'laserMinuto', label: 'Láser en acrílico, PET y PAI', unidad: 'Bs por minuto' },
   { k: 'grabadoMinuto', label: 'Grabado relleno', unidad: 'Bs por minuto' },
   { k: 'descuentoRouter', label: 'Descuento en CNC router', unidad: '% sobre el corte' },

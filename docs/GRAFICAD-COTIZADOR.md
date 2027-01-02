@@ -34,7 +34,10 @@ Se suman la lámina (costo de la tabla de Mundo Insumos; en Catálogo y tarifas,
 - **Doblado:** Bs 10 cada uno, sin importar el tamaño.
 - **Pintura:** monto escrito a mano en cada cotización, según la complejidad.
 
-Sin cargar todavía: precios de impresión y de lona.
+- **Lona impresa:** botón «Agregar lona impresa». Bs 30 el m² con la impresión incluida; es el precio final, sin utilidad.
+- **Doblado** es solo de acrílico.
+
+Sin cargar todavía: los demás precios de impresión. Pintura y grabado se definirán viendo cotizaciones reales.
 
  CNC router resta 5 % al corte y con factura se agrega 16 %.
 

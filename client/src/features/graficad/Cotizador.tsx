@@ -8,7 +8,7 @@ import { AMBER, TEXTO_PRIMARIO, TEXTO_SECUNDARIO, TEXTO_TERCIARIO } from '../../
 import { Boton, Chip, EncabezadoPagina, EstadoVacio, Tarjeta, useToast } from '../../components/ui';
 import type { Conversacion } from '../../lib/tipos';
 import {
-  LAMINAS, calcularCotizacion, datosNuevos, datosPdf, formatoBs, formatoNumero, itemNuevo, nombreMaterial, numeroCotizacion,
+  LAMINAS, calcularCotizacion, datosNuevos, datosPdf, formatoBs, formatoNumero, itemNuevo, nombreMaterial, tituloItem, numeroCotizacion,
   escalaArchivo, metrosArchivo, piezasArchivo, textoOrdenCorte, textoParaCliente, type ArchivoCorte, type DatosCotizacion, type ItemCotizacion, type Lamina, type Tarifas,
 } from './tarifas';
 import { faltaInstalar, useTarifas } from './useTarifas';
@@ -360,6 +360,18 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
     cargarLista();
   };
 
+  const campoImagen = (item: ItemCotizacion) => (
+                <div className="flex items-center gap-3 flex-wrap">
+                  {item.imagen && <img src={item.imagen} alt="Imagen de referencia" className="rounded-md object-cover" style={{ width: 72, height: 54, border: '1px solid var(--line)' }} />}
+                  <label className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold cursor-pointer rounded-lg px-2.5 py-1.5" style={{ border: '1px solid var(--line-2)', color: TEXTO_SECUNDARIO }}>
+                    <ImagePlus size={14} />
+                    {subiendoImagen === item.id ? 'Subiendo…' : item.imagen ? 'Cambiar imagen' : 'Imagen de referencia (va en el PDF)'}
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) subirImagen(item.id, f); e.target.value = ''; }} />
+                  </label>
+                  {item.imagen && <button onClick={() => cambiarItem(item.id, { imagen: null })} className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>Quitar</button>}
+                </div>
+  );
+
   // Los materiales agrupados para el selector (Acrílico, PVC foam, ...).
   const grupos = useMemo(() => {
     const g = new Map<string, Tarifas['materiales']>();
@@ -438,15 +450,13 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                   <label htmlFor={`d-${item.id}`} className={etiqueta} style={{ color: TEXTO_SECUNDARIO }}>Qué es (lo ve el cliente)</label>
                   <textarea id={`d-${item.id}`} value={item.descripcion} onChange={(e) => cambiarItem(item.id, { descripcion: e.target.value })} rows={2} placeholder='Ej. Letras "AROMA" de 1,20 × 0,40 m en acrílico blanco, con instalación' className={campo} style={{ ...campoStyle, resize: 'vertical' }} />
                 </div>
-                <div className="flex items-center gap-3 flex-wrap">
-                  {item.imagen && <img src={item.imagen} alt="Imagen de referencia" className="rounded-md object-cover" style={{ width: 72, height: 54, border: '1px solid var(--line)' }} />}
-                  <label className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold cursor-pointer rounded-lg px-2.5 py-1.5" style={{ border: '1px solid var(--line-2)', color: TEXTO_SECUNDARIO }}>
-                    <ImagePlus size={14} />
-                    {subiendoImagen === item.id ? 'Subiendo…' : item.imagen ? 'Cambiar imagen' : 'Imagen de referencia (va en el PDF)'}
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) subirImagen(item.id, f); e.target.value = ''; }} />
-                  </label>
-                  {item.imagen && <button onClick={() => cambiarItem(item.id, { imagen: null })} className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>Quitar</button>}
-                </div>
+                {campoImagen(item)}
+                {item.lonaM2 !== undefined ? (
+                  <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+                    <CampoNumero id={`lo-${item.id}`} label={`Metros cuadrados (Bs ${formatoNumero(tarifas.lonaM2)} el m²)`} valor={item.lonaM2} paso={0.5} onCambiar={(v) => cambiarItem(item.id, { lonaM2: v ?? 0 })} />
+                    <CampoNumero id={`p-${item.id}`} label="Piezas" valor={item.piezas} onCambiar={(v) => cambiarItem(item.id, { piezas: v ?? 0 })} />
+                  </div>
+                ) : (<>
                 <label className="self-start inline-flex items-center gap-1.5 text-[12.5px] font-semibold cursor-pointer rounded-lg px-2.5 py-1.5" style={{ border: '1px solid var(--line-2)', color: TEXTO_SECUNDARIO }}>
                   <Camera size={14} />
                   Subir foto del cliente (la vectoriza y mide)
@@ -499,7 +509,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                   )}
                   {m?.corte === 'minuto' && <CampoNumero id={`g-${item.id}`} label="Min. de grabado" valor={item.grabadoMin} onCambiar={(v) => cambiarItem(item.id, { grabadoMin: v ?? 0 })} />}
                   <CampoNumero id={`p-${item.id}`} label="Piezas" valor={item.piezas} onCambiar={(v) => cambiarItem(item.id, { piezas: v ?? 0 })} />
-                  <CampoNumero id={`do-${item.id}`} label={`Doblados (Bs ${formatoNumero(tarifas.doblado, 0)} c/u)`} valor={item.dobleces ?? 0} onCambiar={(v) => cambiarItem(item.id, { dobleces: v ?? 0 })} />
+                  <CampoNumero id={`do-${item.id}`} label={`Doblados de acrílico (Bs ${formatoNumero(tarifas.doblado, 0)} c/u)`} valor={item.dobleces ?? 0} onCambiar={(v) => cambiarItem(item.id, { dobleces: v ?? 0 })} />
                 </div>
                 {m?.corte === 'minuto' && item.minutosRdworks === null && (
                   <p className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>
@@ -507,10 +517,12 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                   </p>
                 )}
                 <PiezasPlancha item={item} separacion={tarifas.separacionCorte} onCambiar={(cambios) => cambiarItem(item.id, cambios)} />
+                </>)}
               </Tarjeta>
             );
           })}
           <Boton variante="secundario" icono={Plus} onClick={() => setDatos((d) => ({ ...d, items: [...d.items, itemNuevo(tarifas)] }))}>Agregar ítem</Boton>
+          <Boton variante="secundario" icono={Plus} onClick={() => setDatos((d) => ({ ...d, items: [...d.items, { ...itemNuevo(tarifas), lamina: 'ninguna', lonaM2: 0 }] }))}>Agregar lona impresa</Boton>
 
           <Tarjeta className="p-4 flex flex-col gap-3">
             <span className="eyebrow">Extras</span>
@@ -553,7 +565,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                     const ci = calculo.items[i];
                     return (
                       <tr key={item.id} style={{ borderBottom: '1px solid var(--line)' }}>
-                        <td className="py-1.5 pr-3" style={{ color: TEXTO_PRIMARIO }}>{item.descripcion.trim() || (ci.material ? nombreMaterial(ci.material) : 'Trabajo')}</td>
+                        <td className="py-1.5 pr-3" style={{ color: TEXTO_PRIMARIO }}>{item.descripcion.trim() || tituloItem(item, ci.material)}</td>
                         <td className="py-1.5 text-right whitespace-nowrap" style={{ color: TEXTO_PRIMARIO }}>{formatoBs(ci.total)}</td>
                       </tr>
                     );
@@ -607,6 +619,14 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
               {datos.items.map((item, i) => {
                 const ci = calculo.items[i];
                 const m = ci.material;
+                if (item.lonaM2 !== undefined) {
+                  return (
+                    <div key={item.id} className="text-[13px]" style={{ color: TEXTO_PRIMARIO }}>
+                      <b>{i + 1}. {item.descripcion.trim() || 'Lona impresa'}</b>
+                      <div style={{ color: TEXTO_SECUNDARIO }}>Lona impresa: {formatoNumero(item.lonaM2)} m² · Piezas: {item.piezas}</div>
+                    </div>
+                  );
+                }
                 const datosCorte: [string, string][] = [
                   ['Material', m ? nombreMaterial(m) : '—'],
                   ['Lámina', item.lamina === 'ninguna' ? 'Del cliente' : `${formatoNumero(item.laminas, 0)} × ${LAMINAS[item.lamina].nombre.toLowerCase()}`],
