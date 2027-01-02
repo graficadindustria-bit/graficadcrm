@@ -46,6 +46,8 @@ export interface Tarifas {
   utilidadGrande: number;
   /** Bs por cada doblado, sin importar el tamaño. */
   doblado: number;
+  /** Lona con la impresión incluida, Bs por m². Precio final: sin utilidad encima. */
+  lonaM2: number;
   factorMedia: number;
   anticipo: number;
   validezDias: number;
@@ -92,6 +94,8 @@ export interface ItemCotizacion {
   /** Minutos que da RDWorks. null = se estima con la velocidad del material. */
   minutosRdworks: number | null;
   grabadoMin: number;
+  /** Solo en los ítems de lona impresa: metros cuadrados en total. */
+  lonaM2?: number;
   /** Total de doblados del ítem. */
   dobleces?: number;
   piezas: number;
@@ -210,6 +214,7 @@ export const TARIFAS_POR_DEFECTO: Tarifas = {
   utilidadMediano: 100,
   utilidadGrande: 70,
   doblado: 10,
+  lonaM2: 30,
   factorMedia: 0.54,
   anticipo: 70,
   validezDias: 7,
@@ -303,6 +308,9 @@ export interface CalculoItem {
 // La utilidad va sobre el material a precio de compra (y sobre el diseño, en
 // calcularCotizacion). El corte, el grabado y el doblado ya son precios de venta.
 export function calcularItem(item: ItemCotizacion, t: Tarifas, utilidadPct = 0): CalculoItem {
+  if (item.lonaM2 !== undefined) {
+    return { material: undefined, precioMaterial: 0, utilidad: 0, doblado: 0, minutos: null, corte: 0, detalleCorte: '', descuentoRouter: 0, grabado: 0, total: item.lonaM2 * t.lonaM2 };
+  }
   const m = t.materiales.find((x) => x.id === item.materialId);
   if (!m) return { material: undefined, precioMaterial: 0, utilidad: 0, doblado: 0, minutos: null, corte: 0, detalleCorte: '', descuentoRouter: 0, grabado: 0, total: 0 };
   const precioMaterial = precioLamina(m, item.lamina, t) * Math.max(0, item.laminas);
@@ -363,6 +371,10 @@ export function calcularCotizacion(d: DatosCotizacion, t: Tarifas): CalculoCotiz
 
 const redondear = (n: number) => Math.round(n * 100) / 100;
 
+/** Nombre del ítem cuando no se escribió una descripción. */
+export const tituloItem = (item: ItemCotizacion, m: Material | undefined) =>
+  item.lonaM2 !== undefined ? 'Lona impresa' : m ? nombreMaterial(m) : 'Trabajo';
+
 export const formatoNumero = (n: number, decimales = 2) =>
   n.toLocaleString('es-BO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 export const formatoBs = (n: number) => `Bs ${formatoNumero(n)}`;
@@ -375,8 +387,8 @@ export function textoParaCliente(numero: string, cliente: string, d: DatosCotiza
   const c = calcularCotizacion(d, t);
   const lineas = d.items.map((item, i) => {
     const ci = c.items[i];
-    const desc = item.descripcion.trim() || (ci.material ? nombreMaterial(ci.material) : 'Trabajo');
-    const mat = ci.material ? ` (${nombreMaterial(ci.material)}, corte ${item.maquina === 'laser' ? 'láser' : 'CNC'})` : '';
+    const desc = item.descripcion.trim() || tituloItem(item, ci.material);
+    const mat = item.lonaM2 !== undefined ? ` (lona impresa, ${formatoNumero(item.lonaM2)} m²)` : ci.material ? ` (${nombreMaterial(ci.material)}, corte ${item.maquina === 'laser' ? 'láser' : 'CNC'})` : '';
     return `• ${desc}${item.descripcion.trim() ? mat : ''}: ${formatoBs(ci.total)}`;
   });
   if (d.pintura) lineas.push(`• Pintura: ${formatoBs(d.pintura)}`);
@@ -403,6 +415,14 @@ export function textoOrdenCorte(numero: string, cliente: string, d: DatosCotizac
   const bloques = d.items.map((item, i) => {
     const ci = c.items[i];
     const m = ci.material;
+    if (item.lonaM2 !== undefined) {
+      return [
+        `${i + 1}. ${item.descripcion.trim() || 'Lona impresa'}`,
+        `   Lona impresa: ${formatoNumero(item.lonaM2)} m²`,
+        `   Piezas: ${item.piezas}`,
+        ...(item.imagen ? [`   Referencia: ${item.imagen}`] : []),
+      ].join('\n');
+    }
     return [
       `${i + 1}. ${item.descripcion.trim() || 'Pieza'}`,
       `   Material: ${m ? nombreMaterial(m) : '—'}`,
