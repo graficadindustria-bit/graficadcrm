@@ -132,7 +132,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
   // Cuando terminan de cargar las tarifas guardadas, el ítem vacío inicial
   // apunta a un material que existe.
   useEffect(() => {
-    if (!cargando && !editando) setDatos((d) => (d.items.every((i) => tarifas.materiales.some((m) => m.id === i.materialId)) ? { ...d, utilidad: tarifas.utilidad } : datosNuevos(tarifas)));
+    if (!cargando && !editando) setDatos((d) => (d.items.every((i) => tarifas.materiales.some((m) => m.id === i.materialId)) ? d : datosNuevos(tarifas)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cargando]);
 
@@ -521,8 +521,8 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
               <CampoNumero id="x-pin" label="Pintura (Bs)" valor={datos.pintura ?? 0} onCambiar={(v) => setDatos((d) => ({ ...d, pintura: v ?? 0 }))} />
               <CampoNumero id="x-otr" label="Otros (Bs)" valor={datos.otros} onCambiar={(v) => setDatos((d) => ({ ...d, otros: v ?? 0 }))} />
             </div>
-            <CampoNumero id="x-uti" label="Utilidad sobre material y diseño (%)" valor={datos.utilidad ?? 0} paso={5} onCambiar={(v) => setDatos((d) => ({ ...d, utilidad: v ?? 0 }))} />
-            <p className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>El cliente no la ve aparte. Armado, instalación y traslado van incluidos en este porcentaje: llená esos campos solo si se cobran además.</p>
+            <CampoNumero id="x-uti" label="Utilidad sobre material y diseño (%)" valor={datos.utilidad === undefined ? 0 : datos.utilidad} paso={5} vacioEsNulo placeholder={`Automática: ${calculo.utilidadPct}`} onCambiar={(v) => setDatos((d) => ({ ...d, utilidad: v }))} />
+            <p className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>Vacía, se pone sola según el tamaño del trabajo. El cliente no la ve aparte. Armado, instalación y traslado van incluidos en este porcentaje: llená esos campos solo si se cobran además.</p>
             <label className="flex items-center gap-2 text-[13.5px] font-semibold" style={{ color: TEXTO_PRIMARIO }}>
               <input type="checkbox" checked={datos.conFactura} onChange={(e) => setDatos((d) => ({ ...d, conFactura: e.target.checked }))} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} />
               Con factura (+{tarifas.factura} %)
