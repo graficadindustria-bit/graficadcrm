@@ -38,7 +38,7 @@ export interface Tarifas {
   grabadoMinuto: number;
   descuentoRouter: number;
   factura: number;
-  /** % que se suma sobre material, corte y diseño. Cada cotización puede cambiarlo. */
+  /** % que se suma sobre material y diseño. Cada cotización puede cambiarlo. */
   utilidad: number;
   /** Bs por cada doblado, sin importar el tamaño. */
   doblado: number;
@@ -137,7 +137,7 @@ export interface DatosCotizacion {
   armado: number;
   instalacion: number;
   otros: number;
-  /** % de utilidad sobre material, corte y diseño. Sin dato: cotización anterior a la utilidad, no se suma. */
+  /** % de utilidad sobre material y diseño. Sin dato: cotización anterior a la utilidad, no se suma. */
   utilidad?: number;
   /** Monto escrito a mano: depende de la complejidad de cada trabajo. */
   pintura?: number;
@@ -289,8 +289,8 @@ export interface CalculoItem {
   total: number;
 }
 
-// La utilidad va sobre el costo bruto: material a precio de compra y corte (el
-// diseño se suma en calcularCotizacion). Grabado y doblado van aparte.
+// La utilidad va sobre el material a precio de compra (y sobre el diseño, en
+// calcularCotizacion). El corte, el grabado y el doblado ya son precios de venta.
 export function calcularItem(item: ItemCotizacion, t: Tarifas, utilidadPct = 0): CalculoItem {
   const m = t.materiales.find((x) => x.id === item.materialId);
   if (!m) return { material: undefined, precioMaterial: 0, utilidad: 0, doblado: 0, minutos: null, corte: 0, detalleCorte: '', descuentoRouter: 0, grabado: 0, total: 0 };
@@ -311,7 +311,7 @@ export function calcularItem(item: ItemCotizacion, t: Tarifas, utilidadPct = 0):
   }
   const descuentoRouter = item.maquina === 'router' ? (corte * t.descuentoRouter) / 100 : 0;
   const grabado = item.grabadoMin * t.grabadoMinuto;
-  const utilidad = ((precioMaterial + corte - descuentoRouter) * utilidadPct) / 100;
+  const utilidad = (precioMaterial * utilidadPct) / 100;
   const doblado = (item.dobleces || 0) * t.doblado;
   return { material: m, precioMaterial, utilidad, doblado, minutos, corte, detalleCorte, descuentoRouter, grabado, total: precioMaterial + utilidad + corte - descuentoRouter + grabado + doblado };
 }

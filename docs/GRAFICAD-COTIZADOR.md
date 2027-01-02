@@ -29,7 +29,7 @@ Sin el paso 1, el cotizador igual calcula y copia, pero no guarda ni envía.
 
 Se suman la lámina (costo de la tabla de Mundo Insumos; en Catálogo y tarifas, el botón «Costos de Mundo Insumos» lo pone sin tocar lo demás), la utilidad, el doblado, la pintura, diseño, armado, instalación y otros.
 
-- **Utilidad:** se suma sobre el costo bruto: lámina a precio de compra, corte y diseño. Parte de 100 % (se cambia en Catálogo y tarifas) y en cada cotización puede subir o bajar, también por encima de 100 %. El cliente no la ve aparte. No se aplica a grabado, doblado ni pintura (por confirmar). Las cotizaciones guardadas antes no la suman.
+- **Utilidad:** se suma sobre la lámina a precio de compra y sobre el diseño. Parte de 100 % (se cambia en Catálogo y tarifas) y en cada cotización puede subir o bajar, también por encima de 100 %. El cliente no la ve aparte. No se aplica al corte (las tarifas ya son el precio al cliente) ni, por confirmar, a grabado, doblado o pintura. Las cotizaciones guardadas antes no la suman.
 - **Armado, instalación y traslado:** van dentro de la utilidad. Sus campos quedan para cobrarlos aparte cuando haga falta.
 - **Doblado:** Bs 10 cada uno, sin importar el tamaño.
 - **Pintura:** monto escrito a mano en cada cotización, según la complejidad.
