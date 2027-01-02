@@ -521,7 +521,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
               <CampoNumero id="x-pin" label="Pintura (Bs)" valor={datos.pintura ?? 0} onCambiar={(v) => setDatos((d) => ({ ...d, pintura: v ?? 0 }))} />
               <CampoNumero id="x-otr" label="Otros (Bs)" valor={datos.otros} onCambiar={(v) => setDatos((d) => ({ ...d, otros: v ?? 0 }))} />
             </div>
-            <CampoNumero id="x-uti" label="Utilidad sobre material y diseño (%)" valor={datos.utilidad === undefined ? 0 : datos.utilidad} paso={5} vacioEsNulo placeholder={`Automática: ${calculo.utilidadPct}`} onCambiar={(v) => setDatos((d) => ({ ...d, utilidad: v }))} />
+            <CampoNumero id="x-uti" label="Utilidad sobre material y diseño (%)" valor={datos.utilidad === undefined ? 0 : datos.utilidad} paso={5} vacioEsNulo placeholder={`Automática: ${Math.round(calculo.utilidadPct * 10) / 10}`.replace('.', ',')} onCambiar={(v) => setDatos((d) => ({ ...d, utilidad: v }))} />
             <p className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>Vacía, se pone sola según el tamaño del trabajo. El cliente no la ve aparte. Armado, instalación y traslado van incluidos en este porcentaje: llená esos campos solo si se cobran además.</p>
             <label className="flex items-center gap-2 text-[13.5px] font-semibold" style={{ color: TEXTO_PRIMARIO }}>
               <input type="checkbox" checked={datos.conFactura} onChange={(e) => setDatos((d) => ({ ...d, conFactura: e.target.checked }))} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} />
