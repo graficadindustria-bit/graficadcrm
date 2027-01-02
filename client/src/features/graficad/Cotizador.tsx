@@ -132,7 +132,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
   // Cuando terminan de cargar las tarifas guardadas, el ítem vacío inicial
   // apunta a un material que existe.
   useEffect(() => {
-    if (!cargando && !editando) setDatos((d) => (d.items.every((i) => tarifas.materiales.some((m) => m.id === i.materialId)) ? d : datosNuevos(tarifas)));
+    if (!cargando && !editando) setDatos((d) => (d.items.every((i) => tarifas.materiales.some((m) => m.id === i.materialId)) ? { ...d, utilidad: tarifas.utilidad } : datosNuevos(tarifas)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cargando]);
 
@@ -499,6 +499,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                   )}
                   {m?.corte === 'minuto' && <CampoNumero id={`g-${item.id}`} label="Min. de grabado" valor={item.grabadoMin} onCambiar={(v) => cambiarItem(item.id, { grabadoMin: v ?? 0 })} />}
                   <CampoNumero id={`p-${item.id}`} label="Piezas" valor={item.piezas} onCambiar={(v) => cambiarItem(item.id, { piezas: v ?? 0 })} />
+                  <CampoNumero id={`do-${item.id}`} label={`Doblados (Bs ${formatoNumero(tarifas.doblado, 0)} c/u)`} valor={item.dobleces ?? 0} onCambiar={(v) => cambiarItem(item.id, { dobleces: v ?? 0 })} />
                 </div>
                 {m?.corte === 'minuto' && item.minutosRdworks === null && (
                   <p className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>
@@ -517,8 +518,11 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
               <CampoNumero id="x-dis" label="Diseño (Bs)" valor={datos.diseno} onCambiar={(v) => setDatos((d) => ({ ...d, diseno: v ?? 0 }))} />
               <CampoNumero id="x-arm" label="Armado (Bs)" valor={datos.armado} onCambiar={(v) => setDatos((d) => ({ ...d, armado: v ?? 0 }))} />
               <CampoNumero id="x-ins" label="Instalación (Bs)" valor={datos.instalacion} onCambiar={(v) => setDatos((d) => ({ ...d, instalacion: v ?? 0 }))} />
+              <CampoNumero id="x-pin" label="Pintura (Bs)" valor={datos.pintura ?? 0} onCambiar={(v) => setDatos((d) => ({ ...d, pintura: v ?? 0 }))} />
               <CampoNumero id="x-otr" label="Otros (Bs)" valor={datos.otros} onCambiar={(v) => setDatos((d) => ({ ...d, otros: v ?? 0 }))} />
             </div>
+            <CampoNumero id="x-uti" label="Utilidad sobre el material (%)" valor={datos.utilidad ?? 0} paso={5} onCambiar={(v) => setDatos((d) => ({ ...d, utilidad: v ?? 0 }))} />
+            <p className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>El cliente no la ve aparte. Armado, instalación y traslado van incluidos en este porcentaje: llená esos campos solo si se cobran además.</p>
             <label className="flex items-center gap-2 text-[13.5px] font-semibold" style={{ color: TEXTO_PRIMARIO }}>
               <input type="checkbox" checked={datos.conFactura} onChange={(e) => setDatos((d) => ({ ...d, conFactura: e.target.checked }))} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} />
               Con factura (+{tarifas.factura} %)
@@ -554,7 +558,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                       </tr>
                     );
                   })}
-                  {([['Diseño', datos.diseno], ['Armado', datos.armado], ['Instalación', datos.instalacion], ['Otros', datos.otros], [`Factura (${tarifas.factura} %)`, calculo.factura]] as const).filter(([, v]) => v > 0).map(([t, v]) => (
+                  {([['Pintura', datos.pintura || 0], ['Diseño', datos.diseno], ['Armado', datos.armado], ['Instalación', datos.instalacion], ['Otros', datos.otros], [`Factura (${tarifas.factura} %)`, calculo.factura]] as const).filter(([, v]) => v > 0).map(([t, v]) => (
                     <tr key={t} style={{ borderBottom: '1px solid var(--line)' }}>
                       <td className="py-1.5 pr-3" style={{ color: TEXTO_PRIMARIO }}>{t}</td>
                       <td className="py-1.5 text-right whitespace-nowrap" style={{ color: TEXTO_PRIMARIO }}>{formatoBs(v)}</td>
@@ -611,6 +615,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                   ...(ci.minutos !== null ? [['Tiempo', `${formatoNumero(ci.minutos, 1)} min${item.minutosRdworks !== null ? ' (RDWorks)' : item.archivo && Math.abs(item.metros - metrosArchivo(item.archivo)) < 0.01 ? ' (archivo)' : ''}`] as [string, string]] : []),
                   ...(item.grabadoMin ? [['Grabado', `${item.grabadoMin} min`] as [string, string]] : []),
                   ['Piezas', String(item.piezas)],
+                  ...(item.dobleces ? [['Doblados', String(item.dobleces)] as [string, string]] : []),
                 ];
                 return (
                   <div key={item.id}>
@@ -646,7 +651,9 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                       <div className="text-[12px] mt-1.5" style={{ color: TEXTO_TERCIARIO }}>Para ver cómo va en la plancha, cargá las medidas en «Piezas a cortar» del ítem.</div>
                     )}
                     <div className="text-[12px] mt-1.5 tabular-nums" style={{ color: TEXTO_TERCIARIO }}>
-                      Lámina {formatoBs(ci.precioMaterial)} · Corte {ci.detalleCorte} = {formatoBs(ci.corte)}
+                      Lámina {formatoBs(ci.precioMaterial)}
+                      {ci.utilidad ? ` · Utilidad ${formatoBs(ci.utilidad)}` : ''}
+                      {ci.doblado ? ` · Doblado ${formatoBs(ci.doblado)}` : ''} · Corte {ci.detalleCorte} = {formatoBs(ci.corte)}
                       {ci.descuentoRouter ? ` · Router −${formatoBs(ci.descuentoRouter)}` : ''}
                       {ci.grabado ? ` · Grabado ${formatoBs(ci.grabado)}` : ''}
                     </div>

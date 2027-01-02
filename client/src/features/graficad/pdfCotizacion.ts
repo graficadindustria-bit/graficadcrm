@@ -205,7 +205,7 @@ export async function pdfCotizacion(opciones: {
     y += 6;
   });
 
-  const extras = ([['Diseño', datos.diseno], ['Armado', datos.armado], ['Instalación', datos.instalacion], ['Otros', datos.otros], [`Factura (${tarifas.factura} %)`, c.factura]] as const).filter(([, v]) => v > 0);
+  const extras = ([['Pintura', datos.pintura || 0], ['Diseño', datos.diseno], ['Armado', datos.armado], ['Instalación', datos.instalacion], ['Otros', datos.otros], [`Factura (${tarifas.factura} %)`, c.factura]] as const).filter(([, v]) => v > 0);
   extras.forEach(([t, v]) => {
     espacio(9);
     doc.setFont('helvetica', 'normal');
