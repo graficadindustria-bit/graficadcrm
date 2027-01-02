@@ -521,7 +521,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
               <CampoNumero id="x-pin" label="Pintura (Bs)" valor={datos.pintura ?? 0} onCambiar={(v) => setDatos((d) => ({ ...d, pintura: v ?? 0 }))} />
               <CampoNumero id="x-otr" label="Otros (Bs)" valor={datos.otros} onCambiar={(v) => setDatos((d) => ({ ...d, otros: v ?? 0 }))} />
             </div>
-            <CampoNumero id="x-uti" label="Utilidad sobre el material (%)" valor={datos.utilidad ?? 0} paso={5} onCambiar={(v) => setDatos((d) => ({ ...d, utilidad: v ?? 0 }))} />
+            <CampoNumero id="x-uti" label="Utilidad sobre material, corte y diseño (%)" valor={datos.utilidad ?? 0} paso={5} onCambiar={(v) => setDatos((d) => ({ ...d, utilidad: v ?? 0 }))} />
             <p className="text-[12px]" style={{ color: TEXTO_TERCIARIO }}>El cliente no la ve aparte. Armado, instalación y traslado van incluidos en este porcentaje: llená esos campos solo si se cobran además.</p>
             <label className="flex items-center gap-2 text-[13.5px] font-semibold" style={{ color: TEXTO_PRIMARIO }}>
               <input type="checkbox" checked={datos.conFactura} onChange={(e) => setDatos((d) => ({ ...d, conFactura: e.target.checked }))} style={{ width: 16, height: 16, accentColor: 'var(--accent)' }} />
@@ -558,7 +558,7 @@ export default function Cotizador({ conversaciones, conversacionInicial, onAbrir
                       </tr>
                     );
                   })}
-                  {([['Pintura', datos.pintura || 0], ['Diseño', datos.diseno], ['Armado', datos.armado], ['Instalación', datos.instalacion], ['Otros', datos.otros], [`Factura (${tarifas.factura} %)`, calculo.factura]] as const).filter(([, v]) => v > 0).map(([t, v]) => (
+                  {([['Pintura', datos.pintura || 0], ['Diseño', calculo.diseno], ['Armado', datos.armado], ['Instalación', datos.instalacion], ['Otros', datos.otros], [`Factura (${tarifas.factura} %)`, calculo.factura]] as const).filter(([, v]) => v > 0).map(([t, v]) => (
                     <tr key={t} style={{ borderBottom: '1px solid var(--line)' }}>
                       <td className="py-1.5 pr-3" style={{ color: TEXTO_PRIMARIO }}>{t}</td>
                       <td className="py-1.5 text-right whitespace-nowrap" style={{ color: TEXTO_PRIMARIO }}>{formatoBs(v)}</td>

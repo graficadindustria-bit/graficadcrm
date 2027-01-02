@@ -38,7 +38,7 @@ export interface Tarifas {
   grabadoMinuto: number;
   descuentoRouter: number;
   factura: number;
-  /** % que se suma sobre el costo de la lámina. Cada cotización puede cambiarlo. */
+  /** % que se suma sobre material, corte y diseño. Cada cotización puede cambiarlo. */
   utilidad: number;
   /** Bs por cada doblado, sin importar el tamaño. */
   doblado: number;
@@ -137,7 +137,7 @@ export interface DatosCotizacion {
   armado: number;
   instalacion: number;
   otros: number;
-  /** % de utilidad sobre el material. Sin dato: cotización anterior a la utilidad, no se suma. */
+  /** % de utilidad sobre material, corte y diseño. Sin dato: cotización anterior a la utilidad, no se suma. */
   utilidad?: number;
   /** Monto escrito a mano: depende de la complejidad de cada trabajo. */
   pintura?: number;
@@ -289,8 +289,8 @@ export interface CalculoItem {
   total: number;
 }
 
-// La utilidad va solo sobre el material: el corte, el grabado y el doblado ya
-// son precios de venta.
+// La utilidad va sobre el costo bruto: material a precio de compra y corte (el
+// diseño se suma en calcularCotizacion). Grabado y doblado van aparte.
 export function calcularItem(item: ItemCotizacion, t: Tarifas, utilidadPct = 0): CalculoItem {
   const m = t.materiales.find((x) => x.id === item.materialId);
   if (!m) return { material: undefined, precioMaterial: 0, utilidad: 0, doblado: 0, minutos: null, corte: 0, detalleCorte: '', descuentoRouter: 0, grabado: 0, total: 0 };
@@ -311,13 +311,15 @@ export function calcularItem(item: ItemCotizacion, t: Tarifas, utilidadPct = 0):
   }
   const descuentoRouter = item.maquina === 'router' ? (corte * t.descuentoRouter) / 100 : 0;
   const grabado = item.grabadoMin * t.grabadoMinuto;
-  const utilidad = (precioMaterial * utilidadPct) / 100;
+  const utilidad = ((precioMaterial + corte - descuentoRouter) * utilidadPct) / 100;
   const doblado = (item.dobleces || 0) * t.doblado;
   return { material: m, precioMaterial, utilidad, doblado, minutos, corte, detalleCorte, descuentoRouter, grabado, total: precioMaterial + utilidad + corte - descuentoRouter + grabado + doblado };
 }
 
 export interface CalculoCotizacion {
   items: CalculoItem[];
+  /** Diseño con su utilidad: lo que ve el cliente. */
+  diseno: number;
   subtotal: number;
   factura: number;
   total: number;
@@ -326,10 +328,11 @@ export interface CalculoCotizacion {
 
 export function calcularCotizacion(d: DatosCotizacion, t: Tarifas): CalculoCotizacion {
   const items = d.items.map((i) => calcularItem(i, t, d.utilidad));
-  const subtotal = items.reduce((s, i) => s + i.total, 0) + d.diseno + d.armado + d.instalacion + d.otros + (d.pintura || 0);
+  const diseno = d.diseno * (1 + (d.utilidad || 0) / 100);
+  const subtotal = items.reduce((s, i) => s + i.total, 0) + diseno + d.armado + d.instalacion + d.otros + (d.pintura || 0);
   const factura = d.conFactura ? (subtotal * t.factura) / 100 : 0;
   const total = redondear(subtotal + factura);
-  return { items, subtotal, factura, total, anticipo: redondear((total * t.anticipo) / 100) };
+  return { items, diseno, subtotal, factura, total, anticipo: redondear((total * t.anticipo) / 100) };
 }
 
 const redondear = (n: number) => Math.round(n * 100) / 100;
@@ -351,7 +354,7 @@ export function textoParaCliente(numero: string, cliente: string, d: DatosCotiza
     return `• ${desc}${item.descripcion.trim() ? mat : ''}: ${formatoBs(ci.total)}`;
   });
   if (d.pintura) lineas.push(`• Pintura: ${formatoBs(d.pintura)}`);
-  if (d.diseno) lineas.push(`• Diseño: ${formatoBs(d.diseno)}`);
+  if (c.diseno) lineas.push(`• Diseño: ${formatoBs(c.diseno)}`);
   if (d.armado) lineas.push(`• Armado: ${formatoBs(d.armado)}`);
   if (d.instalacion) lineas.push(`• Instalación: ${formatoBs(d.instalacion)}`);
   if (d.otros) lineas.push(`• Otros: ${formatoBs(d.otros)}`);
