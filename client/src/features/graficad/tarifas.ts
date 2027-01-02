@@ -339,8 +339,16 @@ export interface CalculoCotizacion {
   anticipo: number;
 }
 
-export const utilidadPorTamano = (costo: number, t: Tarifas) =>
-  costo <= t.pequenoHasta ? t.utilidadPequeno : costo <= t.medianoHasta ? t.utilidadMediano : t.utilidadGrande;
+// Al pasar un límite el % baja, así que nunca se cobra menos que el tope del
+// tamaño anterior: un trabajo más caro no puede salir más barato.
+export function utilidadPorTamano(costo: number, t: Tarifas): number {
+  if (costo <= t.pequenoHasta) return t.utilidadPequeno;
+  const minimoMediano = t.pequenoHasta * (1 + t.utilidadPequeno / 100);
+  const [pct, minimo] = costo <= t.medianoHasta
+    ? [t.utilidadMediano, minimoMediano]
+    : [t.utilidadGrande, Math.max(minimoMediano, t.medianoHasta * (1 + t.utilidadMediano / 100))];
+  return Math.max(pct, (minimo / costo - 1) * 100);
+}
 
 export function calcularCotizacion(d: DatosCotizacion, t: Tarifas): CalculoCotizacion {
   const costo = d.items.reduce((s, i) => s + calcularItem(i, t).precioMaterial, 0) + d.diseno;
