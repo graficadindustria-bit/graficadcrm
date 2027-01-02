@@ -38,6 +38,10 @@ export interface Tarifas {
   grabadoMinuto: number;
   descuentoRouter: number;
   factura: number;
+  /** % que se suma sobre material, corte y diseño. Cada cotización puede cambiarlo. */
+  utilidad: number;
+  /** Bs por cada doblado, sin importar el tamaño. */
+  doblado: number;
   factorMedia: number;
   anticipo: number;
   validezDias: number;
@@ -84,6 +88,8 @@ export interface ItemCotizacion {
   /** Minutos que da RDWorks. null = se estima con la velocidad del material. */
   minutosRdworks: number | null;
   grabadoMin: number;
+  /** Total de doblados del ítem. */
+  dobleces?: number;
   piezas: number;
   /** Imagen de referencia que va en el PDF para el cliente. */
   imagen?: string | null;
@@ -131,6 +137,10 @@ export interface DatosCotizacion {
   armado: number;
   instalacion: number;
   otros: number;
+  /** % de utilidad sobre material, corte y diseño. Sin dato: cotización anterior a la utilidad, no se suma. */
+  utilidad?: number;
+  /** Monto escrito a mano: depende de la complejidad de cada trabajo. */
+  pintura?: number;
   conFactura: boolean;
   notas: string;
   /** Términos y condiciones del PDF. Vacío: los de "Catálogo y tarifas". */
@@ -187,6 +197,8 @@ export const TARIFAS_POR_DEFECTO: Tarifas = {
   grabadoMinuto: 5,
   descuentoRouter: 5,
   factura: 16,
+  utilidad: 100,
+  doblado: 10,
   factorMedia: 0.54,
   anticipo: 70,
   validezDias: 7,
@@ -267,6 +279,8 @@ export function precioLamina(m: Material, lamina: Lamina, t: Tarifas): number {
 export interface CalculoItem {
   material: Material | undefined;
   precioMaterial: number;
+  utilidad: number;
+  doblado: number;
   minutos: number | null;
   corte: number;
   detalleCorte: string;
@@ -275,9 +289,11 @@ export interface CalculoItem {
   total: number;
 }
 
-export function calcularItem(item: ItemCotizacion, t: Tarifas): CalculoItem {
+// La utilidad va sobre el costo bruto: material a precio de compra y corte (el
+// diseño se suma en calcularCotizacion). Grabado y doblado van aparte.
+export function calcularItem(item: ItemCotizacion, t: Tarifas, utilidadPct = 0): CalculoItem {
   const m = t.materiales.find((x) => x.id === item.materialId);
-  if (!m) return { material: undefined, precioMaterial: 0, minutos: null, corte: 0, detalleCorte: '', descuentoRouter: 0, grabado: 0, total: 0 };
+  if (!m) return { material: undefined, precioMaterial: 0, utilidad: 0, doblado: 0, minutos: null, corte: 0, detalleCorte: '', descuentoRouter: 0, grabado: 0, total: 0 };
   const precioMaterial = precioLamina(m, item.lamina, t) * Math.max(0, item.laminas);
   let minutos: number | null = null;
   let corte = 0;
@@ -295,11 +311,15 @@ export function calcularItem(item: ItemCotizacion, t: Tarifas): CalculoItem {
   }
   const descuentoRouter = item.maquina === 'router' ? (corte * t.descuentoRouter) / 100 : 0;
   const grabado = item.grabadoMin * t.grabadoMinuto;
-  return { material: m, precioMaterial, minutos, corte, detalleCorte, descuentoRouter, grabado, total: precioMaterial + corte - descuentoRouter + grabado };
+  const utilidad = ((precioMaterial + corte - descuentoRouter) * utilidadPct) / 100;
+  const doblado = (item.dobleces || 0) * t.doblado;
+  return { material: m, precioMaterial, utilidad, doblado, minutos, corte, detalleCorte, descuentoRouter, grabado, total: precioMaterial + utilidad + corte - descuentoRouter + grabado + doblado };
 }
 
 export interface CalculoCotizacion {
   items: CalculoItem[];
+  /** Diseño con su utilidad: lo que ve el cliente. */
+  diseno: number;
   subtotal: number;
   factura: number;
   total: number;
@@ -307,11 +327,12 @@ export interface CalculoCotizacion {
 }
 
 export function calcularCotizacion(d: DatosCotizacion, t: Tarifas): CalculoCotizacion {
-  const items = d.items.map((i) => calcularItem(i, t));
-  const subtotal = items.reduce((s, i) => s + i.total, 0) + d.diseno + d.armado + d.instalacion + d.otros;
+  const items = d.items.map((i) => calcularItem(i, t, d.utilidad));
+  const diseno = d.diseno * (1 + (d.utilidad || 0) / 100);
+  const subtotal = items.reduce((s, i) => s + i.total, 0) + diseno + d.armado + d.instalacion + d.otros + (d.pintura || 0);
   const factura = d.conFactura ? (subtotal * t.factura) / 100 : 0;
   const total = redondear(subtotal + factura);
-  return { items, subtotal, factura, total, anticipo: redondear((total * t.anticipo) / 100) };
+  return { items, diseno, subtotal, factura, total, anticipo: redondear((total * t.anticipo) / 100) };
 }
 
 const redondear = (n: number) => Math.round(n * 100) / 100;
@@ -332,7 +353,8 @@ export function textoParaCliente(numero: string, cliente: string, d: DatosCotiza
     const mat = ci.material ? ` (${nombreMaterial(ci.material)}, corte ${item.maquina === 'laser' ? 'láser' : 'CNC'})` : '';
     return `• ${desc}${item.descripcion.trim() ? mat : ''}: ${formatoBs(ci.total)}`;
   });
-  if (d.diseno) lineas.push(`• Diseño: ${formatoBs(d.diseno)}`);
+  if (d.pintura) lineas.push(`• Pintura: ${formatoBs(d.pintura)}`);
+  if (c.diseno) lineas.push(`• Diseño: ${formatoBs(c.diseno)}`);
   if (d.armado) lineas.push(`• Armado: ${formatoBs(d.armado)}`);
   if (d.instalacion) lineas.push(`• Instalación: ${formatoBs(d.instalacion)}`);
   if (d.otros) lineas.push(`• Otros: ${formatoBs(d.otros)}`);
@@ -364,6 +386,7 @@ export function textoOrdenCorte(numero: string, cliente: string, d: DatosCotizac
       ...(item.grabadoMin ? [`   Grabado relleno: ${item.grabadoMin} min`] : []),
       ...(item.cortes?.some((p) => p.ancho > 0 && p.alto > 0) ? [`   Medidas: ${item.cortes.filter((p) => p.ancho > 0 && p.alto > 0).map((p) => `${formatoNumero(p.ancho, 1)} × ${formatoNumero(p.alto, 1)} cm × ${p.cantidad}`).join(', ')}`] : []),
       `   Piezas: ${item.piezas}`,
+      ...(item.dobleces ? [`   Doblados: ${item.dobleces}`] : []),
       ...(item.imagen ? [`   Referencia: ${item.imagen}`] : []),
       ...(item.archivo?.url ? [`   Archivo: ${item.archivo.url}`] : []),
     ].join('\n');
@@ -376,4 +399,4 @@ export function itemNuevo(t: Tarifas): ItemCotizacion {
   return { id: crypto.randomUUID(), descripcion: '', materialId: primero?.id || '', lamina: 'media', laminas: 1, maquina: 'laser', metros: 0, minutosRdworks: null, grabadoMin: 0, piezas: 1 };
 }
 
-export const datosNuevos = (t: Tarifas): DatosCotizacion => ({ items: [itemNuevo(t)], diseno: 0, armado: 0, instalacion: 0, otros: 0, conFactura: false, notas: '' });
+export const datosNuevos = (t: Tarifas): DatosCotizacion => ({ items: [itemNuevo(t)], diseno: 0, armado: 0, instalacion: 0, otros: 0, utilidad: t.utilidad, pintura: 0, conFactura: false, notas: '' });

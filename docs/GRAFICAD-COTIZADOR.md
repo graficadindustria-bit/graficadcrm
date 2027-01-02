@@ -27,7 +27,16 @@ Sin el paso 1, el cotizador igual calcula y copia, pero no guarda ni envía.
 | Metal negro o galvanizado | metros × Bs 15 a 30 según espesor |
 | Grabado relleno | minutos × Bs 5 |
 
-Se suman la lámina (costo de la tabla de Mundo Insumos, sin margen; en Catálogo y tarifas, el botón «Costos de Mundo Insumos» lo pone sin tocar lo demás), diseño, armado, instalación y otros. CNC router resta 5 % al corte y con factura se agrega 16 %.
+Se suman la lámina (costo de la tabla de Mundo Insumos; en Catálogo y tarifas, el botón «Costos de Mundo Insumos» lo pone sin tocar lo demás), la utilidad, el doblado, la pintura, diseño, armado, instalación y otros.
+
+- **Utilidad:** se suma sobre el costo bruto: lámina a precio de compra, corte y diseño. Parte de 100 % (se cambia en Catálogo y tarifas) y en cada cotización puede subir o bajar, también por encima de 100 %. El cliente no la ve aparte. No se aplica a grabado, doblado ni pintura (por confirmar). Las cotizaciones guardadas antes no la suman.
+- **Armado, instalación y traslado:** van dentro de la utilidad. Sus campos quedan para cobrarlos aparte cuando haga falta.
+- **Doblado:** Bs 10 cada uno, sin importar el tamaño.
+- **Pintura:** monto escrito a mano en cada cotización, según la complejidad.
+
+Sin cargar todavía: precios de impresión y de lona.
+
+ CNC router resta 5 % al corte y con factura se agrega 16 %.
 
 ## PDF para el cliente
 
