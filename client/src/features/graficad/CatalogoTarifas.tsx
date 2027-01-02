@@ -16,7 +16,11 @@ const MODO: Record<ModoCorte, string> = {
 };
 
 const GENERALES: { k: keyof Omit<Tarifas, 'materiales' | 'lineaCotizaciones' | 'pdf'>; label: string; unidad: string }[] = [
-  { k: 'utilidad', label: 'Utilidad', unidad: '% sobre material y diseño' },
+  { k: 'pequenoHasta', label: 'Trabajo pequeño hasta', unidad: 'Bs de material y diseño' },
+  { k: 'utilidadPequeno', label: 'Utilidad en pequeños', unidad: '%' },
+  { k: 'medianoHasta', label: 'Trabajo mediano hasta', unidad: 'Bs de material y diseño' },
+  { k: 'utilidadMediano', label: 'Utilidad en medianos', unidad: '%' },
+  { k: 'utilidadGrande', label: 'Utilidad en grandes', unidad: '%' },
   { k: 'doblado', label: 'Doblado', unidad: 'Bs cada uno, cualquier tamaño' },
   { k: 'laserMinuto', label: 'Láser en acrílico, PET y PAI', unidad: 'Bs por minuto' },
   { k: 'grabadoMinuto', label: 'Grabado relleno', unidad: 'Bs por minuto' },

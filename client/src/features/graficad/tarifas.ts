@@ -38,8 +38,12 @@ export interface Tarifas {
   grabadoMinuto: number;
   descuentoRouter: number;
   factura: number;
-  /** % que se suma sobre material y diseño. Cada cotización puede cambiarlo. */
-  utilidad: number;
+  /** % que se suma sobre material y diseño, según cuánto suman los dos (Bs). */
+  pequenoHasta: number;
+  utilidadPequeno: number;
+  medianoHasta: number;
+  utilidadMediano: number;
+  utilidadGrande: number;
   /** Bs por cada doblado, sin importar el tamaño. */
   doblado: number;
   factorMedia: number;
@@ -137,8 +141,11 @@ export interface DatosCotizacion {
   armado: number;
   instalacion: number;
   otros: number;
-  /** % de utilidad sobre material y diseño. Sin dato: cotización anterior a la utilidad, no se suma. */
-  utilidad?: number;
+  /**
+   * % de utilidad sobre material y diseño. null: según el tamaño del trabajo.
+   * Sin dato: cotización anterior a la utilidad, no se suma.
+   */
+  utilidad?: number | null;
   /** Monto escrito a mano: depende de la complejidad de cada trabajo. */
   pintura?: number;
   conFactura: boolean;
@@ -197,7 +204,11 @@ export const TARIFAS_POR_DEFECTO: Tarifas = {
   grabadoMinuto: 5,
   descuentoRouter: 5,
   factura: 16,
-  utilidad: 100,
+  pequenoHasta: 200,
+  utilidadPequeno: 150,
+  medianoHasta: 1000,
+  utilidadMediano: 100,
+  utilidadGrande: 70,
   doblado: 10,
   factorMedia: 0.54,
   anticipo: 70,
@@ -318,6 +329,8 @@ export function calcularItem(item: ItemCotizacion, t: Tarifas, utilidadPct = 0):
 
 export interface CalculoCotizacion {
   items: CalculoItem[];
+  /** El % que se aplicó. */
+  utilidadPct: number;
   /** Diseño con su utilidad: lo que ve el cliente. */
   diseno: number;
   subtotal: number;
@@ -326,13 +339,18 @@ export interface CalculoCotizacion {
   anticipo: number;
 }
 
+export const utilidadPorTamano = (costo: number, t: Tarifas) =>
+  costo <= t.pequenoHasta ? t.utilidadPequeno : costo <= t.medianoHasta ? t.utilidadMediano : t.utilidadGrande;
+
 export function calcularCotizacion(d: DatosCotizacion, t: Tarifas): CalculoCotizacion {
-  const items = d.items.map((i) => calcularItem(i, t, d.utilidad));
-  const diseno = d.diseno * (1 + (d.utilidad || 0) / 100);
+  const costo = d.items.reduce((s, i) => s + calcularItem(i, t).precioMaterial, 0) + d.diseno;
+  const utilidadPct = d.utilidad === null ? utilidadPorTamano(costo, t) : d.utilidad || 0;
+  const items = d.items.map((i) => calcularItem(i, t, utilidadPct));
+  const diseno = d.diseno * (1 + utilidadPct / 100);
   const subtotal = items.reduce((s, i) => s + i.total, 0) + diseno + d.armado + d.instalacion + d.otros + (d.pintura || 0);
   const factura = d.conFactura ? (subtotal * t.factura) / 100 : 0;
   const total = redondear(subtotal + factura);
-  return { items, diseno, subtotal, factura, total, anticipo: redondear((total * t.anticipo) / 100) };
+  return { items, utilidadPct, diseno, subtotal, factura, total, anticipo: redondear((total * t.anticipo) / 100) };
 }
 
 const redondear = (n: number) => Math.round(n * 100) / 100;
@@ -399,4 +417,4 @@ export function itemNuevo(t: Tarifas): ItemCotizacion {
   return { id: crypto.randomUUID(), descripcion: '', materialId: primero?.id || '', lamina: 'media', laminas: 1, maquina: 'laser', metros: 0, minutosRdworks: null, grabadoMin: 0, piezas: 1 };
 }
 
-export const datosNuevos = (t: Tarifas): DatosCotizacion => ({ items: [itemNuevo(t)], diseno: 0, armado: 0, instalacion: 0, otros: 0, utilidad: t.utilidad, pintura: 0, conFactura: false, notas: '' });
+export const datosNuevos = (t: Tarifas): DatosCotizacion => ({ items: [itemNuevo(t)], diseno: 0, armado: 0, instalacion: 0, otros: 0, utilidad: null, pintura: 0, conFactura: false, notas: '' });
